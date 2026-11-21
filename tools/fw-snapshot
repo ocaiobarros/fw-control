@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""FIREWALL CONTROL - forensic snapshot of the PRODUCTION host. STRICTLY READ-ONLY.
+
+Every command below is a read/list/show/save operation. Nothing here may mutate
+netfilter, routing, tc, sysctl, conntrack, XDP or interfaces.
+
+Usage:
+  fwc-snapshot capture [--out DIR]   -> writes raw + canonical artefacts + MANIFEST.json
+  fwc-snapshot compare A B           -> canonical diff of two snapshots (exit 1 on change)
+"""
+import hashlib, json, os, re, subprocess, sys, time
+
+ALLOWED = [  # (name, argv, canonical?)  canonical=True -> part of the no-change proof
+    ("nft_ruleset_stateless", ["nft", "-s", "list", "ruleset"], True),
+    ("nft_ruleset_json",      ["nft", "-j", "list", "ruleset"], False),
+    ("nft_ruleset",           ["nft", "list", "ruleset"], False),
+    ("iptables_nft_save",     ["iptables-nft-save"], True),
+    ("ip6tables_nft_save",    ["ip6tables-nft-save"], True),
+    ("iptables_legacy_save",  ["iptables-legacy-save"], True),
+    ("ip6tables_legacy_save", ["ip6tables-legacy-save"], True),
+    ("iptables_version",      ["iptables", "-V"], False),
+    ("iptables_alternatives", ["update-alternatives", "--display", "iptables"], False),
+    ("ip_link",               ["ip", "-j", "-d", "link", "show"], True),
+    ("ip_address",            ["ip", "-j", "address", "show"], True),
+    ("ip_route_all",          ["ip", "-j", "route", "show", "table", "all"], True),
+    ("ip6_route_all",         ["ip", "-j", "-6", "route", "show", "table", "all"], True),
+    ("ip_rule",               ["ip", "-j", "rule", "show"], True),
+    ("ip6_rule",              ["ip", "-j", "-6", "rule", "show"], True),
+    ("bridge_link",           ["bridge", "-j", "link", "show"], True),
+    ("bridge_vlan",           ["bridge", "-j", "vlan", "show"], True),
+    ("tc_qdisc",              ["tc", "-j", "qdisc", "show"], True),
+    ("tc_class",              ["tc", "-j", "class", "show"], True),
+    ("tc_filter",             ["tc", "-j", "filter", "show"], True),
+    ("bpf_net",               ["bpftool", "-j", "net", "show"], True),
+    ("conntrack_stats",       ["conntrack", "-S"], False),
+    ("conntrack_count",       ["conntrack", "-C"], False),
+    ("ss_summary",            ["ss", "-s"], False),
+    ("ufw_status",            ["ufw", "status", "verbose"], True),
+    ("sysctl_net",            ["sysctl", "-a", "--pattern", r"^net\.(ipv4|ipv6|netfilter|core)\."], True),
+]
+
+# sysctl keys that are counters / runtime-volatile and must not break the proof
+SYSCTL_VOLATILE = re.compile(r"(nf_conntrack_count|\.stable_secret|tcp_fastopen_key|\.base_reachable_time|"
+                             r"\.neigh\..*\.(base_reachable_time|.*_ms)$|ip_local_reserved)")
+ROUTE_VOLATILE_KEYS = {"expires", "cacheinfo"}
+LINK_VOLATILE_KEYS = {"stats", "stats64", "operstate_change_count", "carrier_changes", "carrier_up_count",
+                      "carrier_down_count", "linkinfo_stats"}
+ADDR_VOLATILE_KEYS = {"valid_life_time", "preferred_life_time"}
+
+
+def run(argv):
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=30)
+        return p.returncode, p.stdout, p.stderr
+    except FileNotFoundError:
+        return 127, "", "not installed"
+    except subprocess.TimeoutExpired:
+        return 124, "", "timeout"
+
+
+def strip_keys(obj, keys):
+    if isinstance(obj, dict):
+        return {k: strip_keys(v, keys) for k, v in obj.items() if k not in keys}
+    if isinstance(obj, list):
+        return [strip_keys(v, keys) for v in obj]
+    return obj
+
+
+def canonicalize(name, out):
+    if name.startswith(("iptables", "ip6tables")) and name.endswith("_save"):
+        lines = [l for l in out.splitlines() if not l.startswith("#")]
+        return "\n".join(re.sub(r"\[\d+:\d+\]", "[0:0]", l) for l in lines) + "\n"
+    if name == "sysctl_net":
+        return "\n".join(sorted(l for l in out.splitlines() if not SYSCTL_VOLATILE.search(l.split("=")[0].strip()))) + "\n"
+    if name == "ufw_status":
+        return out
+    if out.strip().startswith(("[", "{")):
+        try:
+            data = json.loads(out)
+        except json.JSONDecodeError:
+            return out
+        keys = set()
+        if name.startswith("ip_link"):
+            keys = LINK_VOLATILE_KEYS
+        elif "route" in name:
+            keys = ROUTE_VOLATILE_KEYS
+        elif name == "ip_address":
+            keys = ADDR_VOLATILE_KEYS
+        data = strip_keys(data, keys)
+        if isinstance(data, list):
+            data = sorted(data, key=lambda x: json.dumps(x, sort_keys=True))
+        return json.dumps(data, sort_keys=True, indent=1) + "\n"
+    return out
+
+
+def capture(outdir):
+    os.makedirs(outdir, mode=0o700, exist_ok=True)
+    manifest = {"host": os.uname().nodename, "kernel": os.uname().release,
+                "captured_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "tool": "fwc-snapshot/1",
+                "read_only": True, "artefacts": {}}
+    for name, argv, canon in ALLOWED:
+        rc, out, err = run(argv)
+        with open(os.path.join(outdir, name + ".raw"), "w") as f:
+            f.write(out)
+        entry = {"argv": argv, "rc": rc, "stderr": err.strip()[:500], "canonical": canon}
+        if canon:
+            c = canonicalize(name, out)
+            with open(os.path.join(outdir, name + ".canon"), "w") as f:
+                f.write(c)
+            entry["sha256"] = hashlib.sha256(c.encode()).hexdigest()
+        manifest["artefacts"][name] = entry
+    with open(os.path.join(outdir, "MANIFEST.json"), "w") as f:
+        json.dump(manifest, f, indent=2, sort_keys=True)
+    print(outdir)
+
+
+def compare(a, b):
+    ma = json.load(open(os.path.join(a, "MANIFEST.json")))
+    mb = json.load(open(os.path.join(b, "MANIFEST.json")))
+    changed = []
+    for name, ea in ma["artefacts"].items():
+        if not ea.get("canonical"):
+            continue
+        eb = mb["artefacts"].get(name, {})
+        status = "SAME" if ea.get("sha256") == eb.get("sha256") else "CHANGED"
+        print(f"{status:8} {name}")
+        if status == "CHANGED":
+            changed.append(name)
+            subprocess.run(["diff", "-u", os.path.join(a, name + ".canon"), os.path.join(b, name + ".canon")])
+    print("RESULT:", "NO UNAUTHORIZED CHANGE" if not changed else "CHANGES DETECTED: " + ", ".join(changed))
+    return 1 if changed else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) >= 2 and sys.argv[1] == "capture":
+        out = sys.argv[3] if len(sys.argv) > 3 and sys.argv[2] == "--out" else \
+            os.path.join("/root/fw-discovery/snapshots",
+                         time.strftime("%Y%m%dT%H%M%S"))
+        capture(os.path.abspath(out))
+    elif len(sys.argv) == 4 and sys.argv[1] == "compare":
+        sys.exit(compare(sys.argv[2], sys.argv[3]))
+    else:
+        print(__doc__); sys.exit(2)

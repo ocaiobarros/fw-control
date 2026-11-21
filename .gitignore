@@ -1,0 +1,26 @@
+# runtime / secrets / heavy artefacts - never commit
+forensics/snapshots/*/*.raw
+forensics/snapshots/*/*.canon
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+*.key
+*.pem
+*.crt
+secrets/
+var/
+node_modules/
+frontend/dist/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+*.deb
+*.pcap
+*.pcapng
+telemetry/
+journal/
