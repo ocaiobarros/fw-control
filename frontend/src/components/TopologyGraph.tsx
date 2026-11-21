@@ -23,14 +23,14 @@ const TYPE_RANK: Record<string, number> = {
   link: 1,
   vpn: 1,
   sdwan: 2,
-  firewall: 2,
-  host: 2,
-  zone: 3,
-  interface: 3,
-  vlan: 4,
-  lan: 4,
-  network: 4,
-  service: 5,
+  firewall: 3,
+  host: 3,
+  zone: 4,
+  interface: 4,
+  vlan: 5,
+  lan: 5,
+  network: 5,
+  service: 6,
 };
 
 const HEALTH_COLORS: Record<string, { bg: string; border: string }> = {
@@ -62,7 +62,7 @@ export function edgeLabel(d: TopologyEdge['data']): string {
 function layout(nodes: TopologyNode[]): Node[] {
   const cols = new Map<number, TopologyNode[]>();
   for (const n of nodes) {
-    const r = TYPE_RANK[n.type?.toLowerCase()] ?? 6;
+    const r = TYPE_RANK[(n.type ?? '').toLowerCase()] ?? 7;
     cols.set(r, [...(cols.get(r) ?? []), n]);
   }
   const out: Node[] = [];
@@ -72,7 +72,7 @@ function layout(nodes: TopologyNode[]): Node[] {
       const c = HEALTH_COLORS[t];
       out.push({
         id: n.id,
-        position: { x: rank * 280, y: i * 120 - (list.length - 1) * 60 },
+        position: { x: rank * 240, y: i * 120 - (list.length - 1) * 60 },
         data: { label: `${n.label}\n(${n.type})` },
         style: {
           background: c.bg,
@@ -91,7 +91,7 @@ function layout(nodes: TopologyNode[]): Node[] {
   return out;
 }
 
-function toEdges(edges: TopologyEdge[]): Edge[] {
+function toEdges(edges: TopologyEdge[], candidate: boolean): Edge[] {
   return edges.map((e) => {
     const t = tone(e.data?.health);
     const drops = e.data?.drops;
@@ -99,7 +99,7 @@ function toEdges(edges: TopologyEdge[]): Edge[] {
       id: e.id,
       source: e.source,
       target: e.target,
-      label: edgeLabel(e.data),
+      label: candidate ? undefined : edgeLabel(e.data),
       labelStyle: { fontSize: 10, fill: 'var(--text)' },
       labelBgStyle: { fill: 'var(--surface)', fillOpacity: 0.9 },
       labelBgPadding: [4, 2] as [number, number],
@@ -107,16 +107,25 @@ function toEdges(edges: TopologyEdge[]): Edge[] {
       style: {
         stroke: HEALTH_COLORS[t].border,
         strokeWidth: has(drops) && drops > 0 ? 3 : 2,
-        strokeDasharray: e.data && has(e.data.bps) ? undefined : '6 4',
+        strokeDasharray: candidate || (e.data && has(e.data.bps)) ? undefined : '6 4',
       },
       markerEnd: { type: MarkerType.ArrowClosed },
     };
   });
 }
 
-export function TopologyGraph({ topology, height = 560 }: { topology: Topology; height?: number }) {
+export function TopologyGraph({
+  topology,
+  height = 560,
+  candidate = false,
+}: {
+  topology: Topology;
+  height?: number;
+  /** Candidate (designed) graph: no telemetry labels. */
+  candidate?: boolean;
+}) {
   const initialNodes = useMemo(() => layout(topology.nodes), [topology.nodes]);
-  const initialEdges = useMemo(() => toEdges(topology.edges), [topology.edges]);
+  const initialEdges = useMemo(() => toEdges(topology.edges, candidate), [topology.edges, candidate]);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
   const [selected, setSelected] = useState<{ kind: 'node' | 'edge'; id: string } | null>(null);
@@ -160,6 +169,9 @@ export function TopologyGraph({ topology, height = 560 }: { topology: Topology; 
             <h3>
               {selEdge.source} → {selEdge.target}
             </h3>
+            {candidate ? (
+              <p className="muted">Grafo da configuração candidata: sem telemetria.</p>
+            ) : (
             <KeyValue
               rows={[
                 ['Throughput', <Val key="b" text={fmtBps(selEdge.data?.bps)} />],
@@ -169,6 +181,7 @@ export function TopologyGraph({ topology, height = 560 }: { topology: Topology; 
                 ['Saúde', <StateBadge key="h" state={selEdge.data?.health} />],
               ]}
             />
+            )}
           </>
         ) : (
           <p className="muted">

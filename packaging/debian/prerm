@@ -1,8 +1,10 @@
 #!/bin/sh
-# Para somente os serviços DO PRODUTO. Nunca toca firewall, rotas, VPN, interfaces, tc ou XDP.
+# Para somente os serviços DO PRODUTO (nomes literais, verificáveis). Nunca toca firewall, rotas, VPN, interfaces, tc ou XDP.
 set -e
-for u in fw-control-api.service fw-control-collector.service fw-control-history.service fw-control-snapshot-helper.service fw-control-snapshot-helper.socket; do
-  systemctl stop "$u" >/dev/null 2>&1 || true
-  systemctl disable "$u" >/dev/null 2>&1 || true
-done
+systemctl stop fw-control-api.service >/dev/null 2>&1 || true
+systemctl stop fw-control-collector.service >/dev/null 2>&1 || true
+systemctl stop fw-control-history.service >/dev/null 2>&1 || true
+systemctl stop fw-control-snapshot-helper.service >/dev/null 2>&1 || true
+systemctl stop fw-control-snapshot-helper.socket >/dev/null 2>&1 || true
+systemctl disable fw-control-api.service fw-control-collector.service fw-control-history.service fw-control-snapshot-helper.socket >/dev/null 2>&1 || true
 exit 0
