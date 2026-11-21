@@ -9,8 +9,8 @@ from typing import Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, Field, root_validator, validator
 
-NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\- ]{0,62}$")
-IFNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@\-]{0,14}\*?$")
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\- ]{0,62}\Z")
+IFNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@\-]{0,14}\*?\Z")
 SELF_ZONE = "SELF"  # pseudo-zone: the firewall itself (input/output hooks)
 
 
@@ -18,11 +18,27 @@ def new_id() -> str:
     return str(uuid.uuid4())
 
 
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}\Z")
+MAX_LIST = 256          # per-field list cap (zones/objects/services/ports referenced by one item)
+
+
 class Strict(BaseModel):
     class Config:
         extra = "forbid"
         validate_assignment = True
         use_enum_values = True
+
+    @root_validator(pre=True)
+    def _guard(cls, values):
+        """ids are opaque tokens (review #6) and every list field is bounded (review #5)."""
+        if isinstance(values, dict):
+            v = values.get("id")
+            if v is not None and (not isinstance(v, str) or not ID_RE.match(v)):
+                raise ValueError("id inválido (permitido: letras, dígitos, _ e -, até 64)")
+            for k, x in values.items():
+                if isinstance(x, list) and len(x) > MAX_LIST and cls.__name__ != "ConfigDocument":
+                    raise ValueError(f"{k}: no máximo {MAX_LIST} itens")
+        return values
 
 
 def _name(v: str) -> str:
@@ -71,7 +87,7 @@ class AddrKind(str, Enum):
     GEO = "GEO"
 
 
-FQDN_RE = re.compile(r"^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}\.?$")
+FQDN_RE = re.compile(r"^(?=.{1,253}\Z)([A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}\.?\Z")
 
 
 class AddressObject(Strict):
@@ -99,10 +115,10 @@ class AddressObject(Strict):
             if not FQDN_RE.match(v):
                 raise ValueError("invalid FQDN")
         elif k == "ASN":
-            if not re.match(r"^(AS)?\d{1,10}$", v, re.I) or int(v.upper().lstrip("AS")) > 4294967295:
+            if not re.match(r"^(AS)?\d{1,10}\Z", v, re.I) or int(v.upper().lstrip("AS")) > 4294967295:
                 raise ValueError("invalid ASN")
         elif k == "GEO":
-            if not re.match(r"^[A-Z]{2}$", v):
+            if not re.match(r"^[A-Z]{2}\Z", v):
                 raise ValueError("GEO must be ISO 3166-1 alpha-2")
         values["value"] = v
         return values
@@ -227,7 +243,7 @@ TERMINAL_ACTIONS = {"ACCEPT", "DROP", "REJECT", "RATE_LIMIT"}
 
 class RateLimit(Strict):
     rate: int = Field(..., ge=1, le=10_000_000)
-    per: str = Field("second", regex="^(second|minute|hour)$")
+    per: str = Field("second", regex=r"^(second|minute|hour)\Z")
     burst: int = Field(5, ge=1, le=1_000_000)
 
 
@@ -238,7 +254,7 @@ class Schedule(Strict):
 
     @validator("start", "end")
     def hhmm(cls, v):
-        if not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", v):
+        if not re.match(r"^([01]\d|2[0-3]):[0-5]\d\Z", v):
             raise ValueError("time must be HH:MM")
         return v
 
@@ -263,7 +279,7 @@ class FirewallPolicy(Strict):
     rate_limit: Optional[RateLimit] = None
     log: bool = False
     nat_behavior: str = ""          # informational link to NAT rules
-    qos_class: Optional[str] = Field(None, regex="^(PROTECTED|NORMAL|CONSTRAINED)$")
+    qos_class: Optional[str] = Field(None, regex=r"^(PROTECTED|NORMAL|CONSTRAINED)\Z")
     security_profile: Optional[str] = None
     description: str = ""
     tags: List[str] = []
@@ -363,9 +379,9 @@ class ManagementAccess(Strict):
 
 
 class Settings(Strict):
-    input_default: str = Field("DROP", regex="^(DROP|REJECT|ACCEPT)$")
-    forward_default: str = Field("DROP", regex="^(DROP|REJECT|ACCEPT)$")
-    output_default: str = Field("ACCEPT", regex="^(DROP|ACCEPT)$")
+    input_default: str = Field("DROP", regex=r"^(DROP|REJECT|ACCEPT)\Z")
+    forward_default: str = Field("DROP", regex=r"^(DROP|REJECT|ACCEPT)\Z")
+    output_default: str = Field("ACCEPT", regex=r"^(DROP|ACCEPT)\Z")
     drop_invalid: bool = True
     icmpv6_essentials: bool = True       # RFC 4890 sec. 4.3/4.4
     icmpv4_essentials: bool = True
@@ -398,6 +414,17 @@ class ConfigDocument(Strict):
     probe_sets: List["ProbeSet"] = []
     quality_profiles: List["QualityProfile"] = []
     sdwan_policies: List["SdwanPolicy"] = []
+
+    @root_validator(pre=True)
+    def _caps(cls, values):
+        caps = {"zones": 1000, "address_objects": 20000, "address_groups": 5000, "services": 5000, "service_groups": 2000,
+                "policies": 5000, "nat": 2000, "routes": 10000, "wan_links": 2000, "link_groups": 500, "vlans": 4094,
+                "trunks": 1000, "lan_networks": 4094, "bonds": 256, "probe_sets": 1000, "quality_profiles": 100,
+                "sdwan_policies": 2000}
+        for k, n in caps.items():
+            if isinstance(values.get(k), list) and len(values[k]) > n:
+                raise ValueError(f"{k}: no máximo {n} itens")
+        return values
 
     @root_validator(skip_on_failure=True)
     def unique_names(cls, v):

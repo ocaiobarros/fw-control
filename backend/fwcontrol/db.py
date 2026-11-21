@@ -69,6 +69,10 @@ MIGRATIONS = [
     """
     ALTER TABLE config_versions ADD COLUMN base_document TEXT;
     """,
+    # 7 — approvals bound to an exact revision (review #12)
+    """
+    ALTER TABLE change_requests ADD COLUMN revision INTEGER;
+    """,
 ]
 
 

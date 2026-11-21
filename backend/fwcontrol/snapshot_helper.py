@@ -42,7 +42,8 @@ OPS = {
     "modules": ["cat", "/proc/modules"],
     "ssh.sessions": ["ss", "-Htn", "state", "established", "( sport = :22 )"],
 }
-MAX_OUT = 32 << 20
+MAX_OUT = 12 << 20      # bytes kept per op (helper/collector MemoryMax=128M)
+MAX_LINES = {"conntrack.list": 20000}
 TIMEOUTS = {"conntrack.list": 30}
 
 
@@ -57,16 +58,32 @@ def allowed_uids():
 
 
 def run_op(op: str) -> dict:
+    """Stream the child's stdout and stop at MAX_OUT bytes / MAX_LINES lines (review #11): never buffer unbounded output."""
     argv = OPS.get(op)
     if argv is None:
         return {"ok": False, "error": "unknown op"}
+    import selectors, time
+    deadline = time.monotonic() + TIMEOUTS.get(op, 15)
+    p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    out, size, lines, truncated = [], 0, 0, False
     try:
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUTS.get(op, 15))
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "timeout"}
-    out = p.stdout[:MAX_OUT]
-    return {"ok": p.returncode == 0 or op == "units", "rc": p.returncode, "stdout": out,
-            "truncated": len(p.stdout) > MAX_OUT}
+        for line in p.stdout:
+            size += len(line)
+            lines += 1
+            if size > MAX_OUT or lines > MAX_LINES.get(op, 10 ** 9):
+                truncated = True
+                break
+            out.append(line)
+            if time.monotonic() > deadline:
+                truncated = True
+                break
+    finally:
+        if p.poll() is None:
+            p.kill()
+        p.wait(timeout=5)
+    rc = p.returncode
+    ok = (rc == 0 or truncated or op == "units")
+    return {"ok": ok, "rc": rc, "stdout": "".join(out), "truncated": truncated}
 
 
 def handle(conn: socket.socket, uids):

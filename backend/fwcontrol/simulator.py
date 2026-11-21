@@ -14,14 +14,14 @@ from .model import SELF_ZONE, ConfigDocument, FirewallPolicy, NatRule
 class Packet(BaseModel):
     src: str
     dst: str
-    proto: str = Field("TCP", regex="^(TCP|UDP|ICMP|ICMPV6|PROTO)$")
+    proto: str = Field("TCP", regex=r"^(TCP|UDP|ICMP|ICMPV6|PROTO)\Z")
     dport: int = Field(0, ge=0, le=65535)
     sport: int = Field(40000, ge=0, le=65535)
     icmp_type: Optional[str] = None
     proto_number: Optional[int] = Field(None, ge=0, le=255)
     in_iface: Optional[str] = None
     in_zone: Optional[str] = None
-    ct_state: str = Field("new", regex="^(new|established|related|invalid)$")
+    ct_state: str = Field("new", regex=r"^(new|established|related|invalid)\Z")
     weekday: Optional[int] = Field(None, ge=0, le=6)
     time: Optional[str] = None  # HH:MM
 

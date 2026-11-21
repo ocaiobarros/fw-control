@@ -8,8 +8,8 @@ Type=simple
 User=fw-control
 Group=fw-control
 EnvironmentFile=/etc/fw-control/fw-control.env
-Environment=PYTHONPATH=/usr/lib/fw-control PYTHONDONTWRITEBYTECODE=1
-ExecStart=/usr/bin/python3 -m uvicorn fwcontrol.api.app:app_factory --factory --host 127.0.0.1 --port 8744 --workers 1 --no-server-header --log-level warning
+Environment=PYTHONPATH=/usr/lib/fw-control PYTHONDONTWRITEBYTECODE=1 FWC_KDF_CONCURRENCY=1
+ExecStart=/usr/bin/python3 -m uvicorn fwcontrol.api.app:app_factory --factory --host 127.0.0.1 --port 8744 --workers 1 --no-proxy-headers --no-server-header --log-level warning
 Restart=on-failure
 RestartSec=5
 # --- hardening (v4 §111): sem capabilities, somente leitura fora do state dir

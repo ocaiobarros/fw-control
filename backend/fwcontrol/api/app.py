@@ -6,7 +6,7 @@ from typing import List, Optional
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .. import __version__, gate, timeutil
@@ -39,19 +39,28 @@ class ReauthIn(BaseModel):
     totp_code: Optional[str] = Field(None, max_length=10)
 
 
+def _expiry(v):
+    if v in (None, ""):
+        return v
+    timeutil.parse_any(v)   # strict RFC 3339; raises -> 422 (review #9)
+    return v
+
+
 class UserIn(BaseModel):
-    username: str = Field(..., regex=r"^[A-Za-z0-9._-]{3,64}$")
+    username: str = Field(..., regex=r"^[A-Za-z0-9._-]{3,64}\Z")
     display_name: str = Field("", max_length=128)
     password: str = Field(..., max_length=256)
-    roles: List[str]
+    roles: List[str] = Field(..., max_items=8)
     expires_at: Optional[str] = None
+    _e = validator("expires_at", allow_reuse=True)(_expiry)
 
 
 class UserPatch(BaseModel):
     display_name: Optional[str] = Field(None, max_length=128)
-    roles: Optional[List[str]] = None
+    roles: Optional[List[str]] = Field(None, max_items=8)
     disabled: Optional[bool] = None
     expires_at: Optional[str] = None
+    _e = validator("expires_at", allow_reuse=True)(_expiry)
 
 
 class ResetIn(BaseModel):
@@ -84,6 +93,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def _h(_, e):
         return problem_response(Problem(e.status_code, "HTTP_ERROR", str(e.detail)))
 
+    from ..security import KdfBusy
+
+    @app.exception_handler(KdfBusy)
+    async def _k(_, e):
+        return problem_response(Problem(503, "BUSY", "Servidor ocupado; tente novamente", extra={"retry_after": 5}))
+
     @app.exception_handler(gate.AdoptionNotAuthorized)
     async def _g(_, e):
         return problem_response(Problem(403, gate.GATE_STATE, "Adoção não autorizada", str(e)))
@@ -91,8 +106,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.middleware("http")
     async def rate_limit(request: Request, call_next):
         ip = client_ip(request)
-        if request.url.path.startswith("/api/v1/auth/login"):
-            if not st.limiter.hit(f"login:{ip}", 5, 60):
+        if request.url.path.startswith(("/api/v1/auth/login", "/api/v1/auth/reauth")):
+            # per-IP bucket + global bucket: behind the SSH tunnel every client is 127.0.0.1, so the per-account lockout
+            # (security.Identity) is the main brute-force control; the global bucket caps total KDF load.
+            if not st.limiter.hit(f"login:{ip}", 10, 60) or not st.limiter.hit("login:*", 60, 60):
                 return problem_response(Problem(429, "RATE_LIMITED", "Muitas tentativas de login", extra={"retry_after": 60}))
         elif not st.limiter.hit(f"api:{ip}", 600, 60):
             return problem_response(Problem(429, "RATE_LIMITED", "Muitas requisições", extra={"retry_after": 10}))
@@ -135,13 +152,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.post("/api/v1/auth/reauth")
     def do_reauth(body: ReauthIn, ctx: Ctx = Depends(current)):
         ok = verify_password(ctx.user["password_hash"], body.password)
-        if ok and ctx.user["totp_enabled"] and body.totp_code:
-            ok = st.identity._check_totp(ctx.user, body.totp_code)
+        if ok and ctx.user["totp_enabled"]:   # second factor is MANDATORY when enrolled (review #3)
+            ok = bool(body.totp_code) and st.identity._check_totp(ctx.user, body.totp_code)
         st.audit.write(ctx.username, "auth.reauth", "SUCCESS" if ok else "FAILURE", source_ip=ctx.ip, session=ctx.session_id)
         if not ok:
             raise Problem(403, "INVALID_CREDENTIALS", "Reautenticação falhou")
         st.db.conn().execute("UPDATE sessions SET reauth_at=? WHERE id_hash=?", (timeutil.iso(), ctx.sess["session_hash"]))
-        return {"ok": True}
+        return {"ok": True, "valid_for_s": 900}
 
     @app.post("/api/v1/auth/mfa/enroll")
     def mfa_enroll(ctx: Ctx = Depends(current)):
@@ -149,7 +166,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.post("/api/v1/auth/mfa/confirm")
     def mfa_confirm(body: CodeIn, ctx: Ctx = Depends(current)):
-        return {"recovery_codes": st.identity.totp_confirm(ctx.user["id"], body.code, ctx.username)}
+        return {"recovery_codes": st.identity.totp_confirm(ctx.user["id"], body.code, ctx.username, ctx.sess["session_hash"])}
 
     # ------------------------------------------------------------------ users / roles (v4 §79-85)
     def _user_view(u):
@@ -221,6 +238,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.post("/api/v1/users/{uid}/reset-password")
     def reset_pw(uid: str, body: ResetIn, ctx: Ctx = Depends(perm("users.write"))):
         reauth(ctx)
+        if uid == ctx.user["id"]:   # own password only via /auth/password with the current password (review #8)
+            raise Problem(403, "SELF_RESET", "Use a troca de senha com a senha atual")
         u = _target(uid, ctx)
         st.identity.set_password(uid, body.new_password, ctx.username, None, ctx.ip)
         st.db.conn().execute("UPDATE users SET must_change_password=1 WHERE id=?", (uid,))

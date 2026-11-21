@@ -26,16 +26,16 @@ CATALOG_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "probe_cata
 class ExplainIn(BaseModel):
     src: str
     dst: str
-    proto: str = Field("TCP", regex="^(TCP|UDP|ICMP|ICMPV6)$")
+    proto: str = Field("TCP", regex=r"^(TCP|UDP|ICMP|ICMPV6)\Z")
     dport: int = Field(0, ge=0, le=65535)
     sport: int = Field(40000, ge=0, le=65535)
-    in_iface: str = Field(..., regex=r"^[A-Za-z0-9_.@-]{1,15}$")
+    in_iface: str = Field(..., regex=r"^[A-Za-z0-9_.@-]{1,15}\Z")
     icmp_type: Optional[str] = Field(None, max_length=40)
-    ct_state: str = Field("new", regex="^(new|established|related|invalid)$")
+    ct_state: str = Field("new", regex=r"^(new|established|related|invalid)\Z")
 
 
 class VpnDryIn(BaseModel):
-    action: str = Field(..., regex="^(create|revoke)$")
+    action: str = Field(..., regex=r"^(create|revoke)\Z")
     name: str = Field(..., max_length=64)
 
 
@@ -46,7 +46,24 @@ def _age(ts):
         return None
 
 
+_CACHE = {}
+
+
+def _cached(st, key, ttl, fn):
+    import time as _t
+    hit = _CACHE.get(key)
+    if hit and _t.monotonic() - hit[0] < ttl:
+        return hit[1]
+    v = fn()
+    _CACHE[key] = (_t.monotonic(), v)
+    return v
+
+
 def health(st) -> dict:
+    return _cached(st, "health", 5, lambda: _health(st))
+
+
+def _health(st) -> dict:
     o = st.observed
     subs = {}
 
@@ -69,7 +86,7 @@ def health(st) -> dict:
         {"name": "rota default presente", "ok": any(r.get("dst") == "default" for r in routes), "critical": True},
         {"name": "conntrack < 90%", "ok": ct_pct is not None and ct_pct < 90, "detail": f"{ct_pct and round(ct_pct, 1)}%"},
         {"name": "drift do ruleset", "ok": drift == "IN_SYNC", "detail": drift}])
-    integ = st.db.conn().execute("PRAGMA quick_check").fetchone()[0]
+    integ = _cached(st, "quick_check", 300, lambda: st.db.conn().execute("PRAGMA quick_check").fetchone()[0])
     sub("control_plane", [{"name": "API", "ok": True}, {"name": "control.db quick_check", "ok": integ == "ok", "detail": integ}])
     ch = o.data("collector_health") or {}
     ch_age = _age(o.collected_at("collector_health"))
@@ -80,7 +97,7 @@ def health(st) -> dict:
     hs = st.history.status()
     sub("history", [{"name": "histórico curto (SQLite)", "ok": not hs["shed"], "detail": "analytics shed (reserva de disco)" if hs["shed"] else "ok"},
                     {"name": "ClickHouse", "ok": True, "detail": "DEFERRED_BY_BUDGET"}])
-    av = st.audit.verify()
+    av = st.audit.verify_incremental()
     sub("security_plane", [{"name": "cadeia de auditoria", "ok": av["ok"], "detail": f"{av['checked']} eventos"}])
     sub("integrations", [{"name": "webhooks/syslog", "ok": True, "detail": "OFF (default)"}])
     order = {"OPERATIONAL": 0, "DEGRADED": 1, "CRITICAL": 2}
@@ -361,18 +378,28 @@ def register(app, st, ready, perm):
         return res
 
     # ------------------------------------------------------------------ live (SSE, bounded aggregate)
+    live_conns = defaultdict(int)
+
     @app.get("/api/v1/live")
     async def live(request: Request, ctx: Ctx = Depends(perm("dashboard.read"))):
+        from starlette.concurrency import run_in_threadpool
+        if live_conns[ctx.username] >= 3 or sum(live_conns.values()) >= 20:
+            raise Problem(429, "TOO_MANY_STREAMS", "Limite de conexões ao vivo atingido", extra={"retry_after": 30})
+        live_conns[ctx.username] += 1
+
         async def gen():
-            for _ in range(150):                      # ~5 min, then client reconnects (bounded)
-                if await request.is_disconnected():
-                    break
-                h = health(st)
-                payload = {"ts": timeutil.iso(), "overall": h["overall"],
-                           "subsystems": {k: v["state"] for k, v in h["subsystems"].items()},
-                           "rates": o.data("rates") or None, "conntrack": o.data("conntrack_stats") or None,
-                           "drift": (o.data("drift") or {}).get("state", "UNKNOWN"),
-                           "telemetry": "LIVE" if h["subsystems"]["observability"]["state"] == "OPERATIONAL" else "DEGRADED"}
-                yield f"event: snapshot\ndata: {json.dumps(payload, default=str)}\n\n"
-                await asyncio.sleep(2)
+            try:
+                for _ in range(150):                      # ~5 min, then client reconnects (bounded)
+                    if await request.is_disconnected():
+                        break
+                    h = await run_in_threadpool(health, st)   # never block the event loop (review #7)
+                    payload = {"ts": timeutil.iso(), "overall": h["overall"],
+                               "subsystems": {k: v["state"] for k, v in h["subsystems"].items()},
+                               "rates": o.data("rates") or None, "conntrack": o.data("conntrack_stats") or None,
+                               "drift": (o.data("drift") or {}).get("state", "UNKNOWN"),
+                               "telemetry": "LIVE" if h["subsystems"]["observability"]["state"] == "OPERATIONAL" else "DEGRADED"}
+                    yield f"event: snapshot\ndata: {json.dumps(payload, default=str)}\n\n"
+                    await asyncio.sleep(2)
+            finally:
+                live_conns[ctx.username] -= 1
         return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})

@@ -1,0 +1,35 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { api } from '../lib/api';
+import type {
+  AsnRow, ComplianceObs, Drift, GeoRow, NetworkOwnership, Observed, ObservedInterface, ObservedNat, ObservedRoutes, ObservedRuleset,
+  ObservedVpn, Ownership, ProbeCatalog, ProdExplain, Sessions, StandardRow, TopKey, Topology, VpnDryRun,
+} from './types';
+
+const live = { refetchInterval: 10_000 };
+export const useInterfaces = () => useQuery({ queryKey: ['obs', 'if'], queryFn: () => api<Observed<ObservedInterface>>('/observed/interfaces'), ...live });
+export const useObservedRoutes = () => useQuery({ queryKey: ['obs', 'routes'], queryFn: () => api<ObservedRoutes>('/observed/routes'), staleTime: 30_000 });
+export const useRuleset = () => useQuery({ queryKey: ['obs', 'ruleset'], queryFn: () => api<ObservedRuleset>('/observed/ruleset'), staleTime: 30_000 });
+export const useObservedNat = () => useQuery({ queryKey: ['obs', 'nat'], queryFn: () => api<Observed<ObservedNat>>('/observed/nat'), staleTime: 30_000 });
+export const useOwnership = () => useQuery({ queryKey: ['obs', 'own'], queryFn: () => api<Ownership>('/observed/ownership'), staleTime: 60_000 });
+export const useDrift = () => useQuery({ queryKey: ['obs', 'drift'], queryFn: () => api<Drift>('/observed/drift'), ...live });
+export const useObservedVpn = () => useQuery({ queryKey: ['obs', 'vpn'], queryFn: () => api<ObservedVpn>('/observed/vpn'), ...live });
+export const useTopology = () => useQuery({ queryKey: ['topology'], queryFn: () => api<Topology>('/topology'), ...live });
+export const useNetOwnership = () => useQuery({ queryKey: ['net', 'own'], queryFn: () => api<NetworkOwnership>('/network/ownership'), staleTime: 60_000 });
+export const useProbeCatalog = () => useQuery({ queryKey: ['net', 'catalog'], queryFn: () => api<ProbeCatalog>('/network/probe-catalog'), staleTime: 300_000 });
+export const useCompliance = () => useQuery({ queryKey: ['compliance', 'obs'], queryFn: () => api<{ items: ComplianceObs[] }>('/compliance/observations'), staleTime: 60_000 });
+export const useMatrix = () =>
+  useQuery({ queryKey: ['compliance', 'matrix'], queryFn: () => api<{ verified_at: string; statement: string; items: StandardRow[] }>('/compliance/matrix'), staleTime: 600_000 });
+export const useTop = (by: 'src' | 'dst' | 'dport' | 'protocol') =>
+  useQuery({ queryKey: ['intel', 'top', by], queryFn: () => api<{ items: TopKey[] }>('/intel/top', { query: { by } }), ...live });
+export const useAsn = () => useQuery({ queryKey: ['intel', 'asn'], queryFn: () => api<{ dataset: string; items: AsnRow[]; note?: string }>('/intel/asn'), staleTime: 30_000 });
+export const useGeo = () =>
+  useQuery({ queryKey: ['intel', 'geo'], queryFn: () => api<{ approximate: boolean; dataset: string; modes_available?: string[]; items: GeoRow[] }>('/intel/geo'), staleTime: 30_000 });
+
+export interface SessionFilter { limit: number; offset: number; q?: string; protocol?: string; nat?: boolean }
+export const useSessions = (f: SessionFilter) =>
+  useQuery({ queryKey: ['obs', 'sessions', f], queryFn: () => api<Sessions>('/observed/sessions', { query: { ...f } }), placeholderData: (p) => p, staleTime: 10_000 });
+
+export const useProdExplain = () =>
+  useMutation({ mutationFn: (body: Record<string, unknown>) => api<ProdExplain>('/observed/explain', { method: 'POST', body }) });
+export const useVpnDryRun = () =>
+  useMutation({ mutationFn: (body: { action: 'create' | 'revoke'; name: string }) => api<VpnDryRun>('/vpn/dry-run', { method: 'POST', body }) });

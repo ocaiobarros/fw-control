@@ -1,0 +1,40 @@
+// UI strings (pt-BR default). Structure ready for other locales (same keys).
+export const ptBR = {
+  product: 'FIREWALL CONTROL',
+  observeOnly: 'MODO OBSERVE_ONLY — ADOPTION_NOT_AUTHORIZED: nenhuma alteração é aplicada ao firewall de produção',
+  applyNotAuthorized: 'Aplicação ao host ainda não foi autorizada para este módulo.',
+  controlPlaneOffline: 'CONTROL PLANE DISCONNECTED — o plano de dados do firewall pode continuar operando normalmente.',
+  telemetryDegraded: 'TELEMETRY DEGRADED',
+  noData: 'sem dados',
+  notMeasured: 'SEM MEDIÇÃO — probes ativos aguardam autorização (HARD STOP: tráfego para terceiros)',
+  observed: 'OBSERVADO',
+  candidate: 'CANDIDATO',
+  add: '+ Adicionar',
+  save: 'Salvar',
+  cancel: 'Cancelar',
+  close: 'Fechar',
+  remove: 'Remover',
+  edit: 'Editar',
+  retry: 'Tentar novamente',
+  loading: 'Carregando…',
+  pendingChanges: (n: number) => `${n} ${n === 1 ? 'alteração pendente' : 'alterações pendentes'}`,
+  discard: 'Descartar',
+  review: 'Revisar',
+  apply: 'Aplicar',
+  applyProtected: 'Aplicar com proteção',
+  requestApply: 'Solicitar aplicação',
+  draftSaved: 'Rascunho salvo',
+  unsaved: 'Não salvo',
+  blockApply: 'Esta configuração removeria todos os caminhos conhecidos de gerenciamento. Apply bloqueado.',
+  dropVsReject:
+    'DROP descarta silenciosamente: a origem só percebe por timeout e o firewall não revela sua existência. ' +
+    'REJECT responde (TCP RST ou ICMP "proibido"): falha rápida para o cliente, mas confirma que há um filtro no caminho.',
+  ecmpNote: 'ECMP/balanceamento distribui FLUXOS entre links; não soma a banda de um único fluxo (isso exige overlay/bonding, feature futura).',
+  failoverNote: 'LINK FAILOVER ≠ SESSION PRESERVATION: sessões NAT do link que caiu normalmente morrem; novas sessões usam o próximo link.',
+  pppoeNote: 'Credenciais PPPoE serão tratadas pelo adapter com armazenamento cifrado, fora deste modelo.',
+  transitNote: 'Rede de trânsito ≠ bloco roteado: o gateway fica na rede de trânsito (ex.: /30); blocos públicos adicionais são roteados para você e não precisam conter o gateway.',
+  geoApprox: 'Geolocalização aproximada (país de registro do ASN); não representa localização física exata.',
+  dndHint: 'Arraste para reordenar (ou use ↑/↓ com o teclado). Isso altera só o CANDIDATO.',
+} as const;
+
+export type Strings = typeof ptBR;

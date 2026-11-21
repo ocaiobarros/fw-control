@@ -30,21 +30,23 @@ def problem_response(p: Problem) -> JSONResponse:
 
 
 class RateLimiter:
+    """Token buckets with LRU eviction (never a global reset — review #2)."""
+    MAX_KEYS = 10000
+
     def __init__(self):
-        self.b, self.lock = {}, threading.Lock()
+        from collections import OrderedDict
+        self.b, self.lock = OrderedDict(), threading.Lock()
 
     def hit(self, key: str, capacity: int, per_seconds: float) -> bool:
         now = time.monotonic()
         with self.lock:
-            tokens, ts = self.b.get(key, (capacity, now))
+            tokens, ts = self.b.pop(key, (capacity, now))
             tokens = min(capacity, tokens + (now - ts) * capacity / per_seconds)
-            if tokens < 1:
-                self.b[key] = (tokens, now)
-                return False
-            self.b[key] = (tokens - 1, now)
-            if len(self.b) > 10000:
-                self.b.clear()
-            return True
+            ok = tokens >= 1
+            self.b[key] = ((tokens - 1) if ok else tokens, now)
+            while len(self.b) > self.MAX_KEYS:
+                self.b.popitem(last=False)
+            return ok
 
 
 class SecurityHeaders(BaseHTTPMiddleware):
@@ -70,14 +72,23 @@ class SecurityHeaders(BaseHTTPMiddleware):
 TRUSTED_PROXIES = {"127.0.0.1", "::1"}
 
 
+def _ip(v: str):
+    import ipaddress
+    try:
+        return str(ipaddress.ip_address(v.strip()))
+    except ValueError:
+        return None
+
+
 def client_ip(request: Request) -> str:
-    """Real client IP. X-Real-IP is honoured ONLY when the TCP peer is the local nginx (trusted proxy)."""
-    peer = request.client.host if request.client else "?"
+    """Real client IP. uvicorn runs with --no-proxy-headers, so request.client is the TCP peer. X-Real-IP is honoured
+    ONLY from the local nginx and only if it parses as an IP address (review #2)."""
+    peer = (request.client.host if request.client else None) or "unknown"
     if peer in TRUSTED_PROXIES:
-        xr = request.headers.get("x-real-ip", "").strip()
-        if xr and len(xr) <= 45 and all(ch in "0123456789abcdefABCDEF:." for ch in xr):
+        xr = _ip(request.headers.get("x-real-ip", ""))
+        if xr:
             return xr
-    return peer
+    return _ip(peer) or "unknown"
 
 
 class Ctx:
@@ -125,8 +136,8 @@ def make_deps(state):
     def reauth(ctx: Ctx) -> None:
         r = state.db.conn().execute("SELECT created_at, reauth_at FROM sessions WHERE id_hash=?",
                                     (ctx.sess["session_hash"],)).fetchone()
-        ref = r["reauth_at"] or r["created_at"]
-        if (timeutil.now() - timeutil.parse(ref)).total_seconds() > REAUTH_WINDOW_S:
+        ref = r["reauth_at"]   # explicit re-authentication only (review #8: no fallback to login time)
+        if not ref or (timeutil.now() - timeutil.parse(ref)).total_seconds() > REAUTH_WINDOW_S:
             raise Problem(403, "REAUTH_REQUIRED", "Confirme sua senha para esta ação", "POST /api/v1/auth/reauth")
 
     return current, ready, perm, reauth

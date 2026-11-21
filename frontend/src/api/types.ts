@@ -1,877 +1,251 @@
-// Types mirroring docs/features/API-CONTRACT.md (API v1) and backend/fwcontrol/model.py.
-// Telemetry fields are nullable on purpose: a missing value is a GAP ("sem dados"), never zero.
-
+// Types mirror backend/fwcontrol (model.py, network.py, api/*.py). Backend is authoritative.
 export type Source = 'OBSERVED' | 'CANDIDATE';
-export type Nullable<T> = T | null | undefined;
+export type Severity = 'ERROR' | 'WARNING' | 'INFO';
 
-/* ------------------------------------------------------------------ errors */
-export interface ProblemDetails {
-  type?: string;
-  title?: string;
-  status?: number;
-  detail?: string;
-  code?: string;
-}
-
-/* ------------------------------------------------------------------ auth */
-export interface LoginRequest {
-  username: string;
-  password: string;
-  totp_code?: string;
-  recovery_code?: string;
-}
-export interface LoginResponse {
-  user: unknown;
-  csrf: string;
-}
-export interface Me {
+/* ------------------------------------------------------------------ auth / system */
+export interface SessionUser {
   user_id: string;
   username: string;
   display_name: string;
   roles: string[];
-  permissions: string[];
+  permissions?: string[];
   must_change_password: boolean;
   mfa_enrolled: boolean;
   mfa_enroll_required: boolean;
-  mode: string;
-  gate: string;
+  mode?: string;
+  gate?: string;
+  client_ip?: string;
 }
-export interface MfaEnrollResponse {
-  secret: string;
-  otpauth_uri: string;
-}
-export interface MfaConfirmResponse {
-  recovery_codes: string[];
-}
-
-/* ------------------------------------------------------------------ system */
+export interface LoginResponse { user: SessionUser; csrf: string }
 export interface SystemInfo {
-  product: string;
-  version: string;
-  mode: string;
-  gate: string;
-  gates: Record<string, boolean>;
-  site_id: string;
-  node_id: string;
-  hostname: string;
+  product: string; version: string; mode: string; gate: string;
+  gates: Record<string, boolean>; networking_gates: Record<string, boolean>;
+  site_id: string; node_id: string; hostname: string; licensing: string;
 }
-export type OverallHealth = 'OPERATIONAL' | 'DEGRADED' | 'CRITICAL';
-export interface HealthCheck {
-  name: string;
-  ok: boolean;
-  detail?: string;
+export type HealthState = 'OPERATIONAL' | 'DEGRADED' | 'CRITICAL';
+export interface HealthCheck { name: string; ok: boolean; detail?: string; critical?: boolean }
+export interface Health {
+  overall: HealthState;
+  subsystems: Record<string, { state: HealthState; checks: HealthCheck[] }>;
+  evaluated_at: string;
 }
-export interface SubsystemHealth {
-  state: string;
-  checks: HealthCheck[];
+export interface JournalStatus {
+  segments: number; allocated_bytes: number; hard_cap_bytes: number; pressure: string; paused: boolean;
+  cursors: Record<string, [number, number]>; recent_gaps: { ts: string; consumer: string; reason: string }[];
 }
-export interface SystemHealth {
-  overall: OverallHealth;
-  subsystems: Record<string, SubsystemHealth>;
+export interface HistoryStatus { backend: string; retention_days: number; shed: boolean; clickhouse: string; path_free_bytes: number; reserve_bytes: number }
+export interface Resources {
+  conntrack: { count: number; max: number } | null;
+  load: number[]; cpus: number | null;
+  mem: { total: number | null; available: number | null };
+  disk: { total: number; free: number; reserve_bytes: number; within_reserve: boolean };
+  journal: JournalStatus; history: HistoryStatus;
+  breakers: Record<string, 'ON' | 'SHED'>;
 }
-export type BreakerState = 'ON' | 'SHED';
-export interface SystemResources {
-  load: Nullable<number[]>;
-  cpus: Nullable<number>;
-  mem: Nullable<{ total: Nullable<number>; available: Nullable<number> }>;
-  disk: Nullable<{
-    total: Nullable<number>;
-    free: Nullable<number>;
-    reserve_bytes: Nullable<number>;
-    within_reserve: Nullable<boolean>;
-  }>;
-  journal: Nullable<Record<string, unknown>>;
-  breakers: Nullable<Record<string, BreakerState>>;
-  /** Optional extension (not in contract v1): conntrack table usage. */
-  conntrack?: Nullable<{ count: Nullable<number>; max: Nullable<number> }>;
-}
+export interface JournalView { journal: JournalStatus; history: HistoryStatus; gaps: { ts: string; consumer: string; reason: string }[] }
+export interface LabStatus { available: boolean; reason: string; missing_modules: string[]; hard_stops: string[]; external_lab: string }
 
 /* ------------------------------------------------------------------ observed */
 export interface ObservedInterface {
-  name: string;
-  kind: Nullable<string>;
-  state: Nullable<string>;
-  mtu: Nullable<number>;
-  mac: Nullable<string>;
-  speed_mbps: Nullable<number>;
-  duplex: Nullable<string>;
-  ipv4: string[];
-  ipv6: string[];
-  rx_bps: Nullable<number>;
-  tx_bps: Nullable<number>;
-  rx_pps: Nullable<number>;
-  tx_pps: Nullable<number>;
-  rx_errors: Nullable<number>;
-  tx_errors: Nullable<number>;
-  rx_dropped: Nullable<number>;
-  tx_dropped: Nullable<number>;
-  parent: Nullable<string>;
-  vlan_id: Nullable<number>;
+  name: string; kind: string | null; state: string | null; mtu: number | null; mac: string | null; flags: string[];
+  parent: string | null; vlan_id: number | null; ipv4: string[]; ipv6: string[];
+  rx_bytes: number | null; tx_bytes: number | null; rx_errors: number | null; tx_errors: number | null;
+  rx_dropped: number | null; tx_dropped: number | null; rx_bps: number | null; tx_bps: number | null;
+  rx_pps: number | null; tx_pps: number | null; speed_mbps: number | null; duplex: string | null;
 }
-export interface ObservedInterfaces {
-  source: Source;
-  collected_at: Nullable<string>;
-  items: ObservedInterface[];
+export interface Observed<T> { source: Source; collected_at?: string | null; items: T[] }
+export interface ObservedRoute { family: 4 | 6; table: string | number; dst: string; gateway: string | null; dev: string | null; proto: string | null; metric: number | null; type: string }
+export interface ObservedRule { family: 4 | 6; priority: number; selector: Record<string, string>; action: string; table: string | number | null }
+export interface ObservedRoutes extends Observed<ObservedRoute> { rules: ObservedRule[] }
+export interface ImportedRule {
+  table: string; family: string; chain: string; handle: number | null; position: number; source_syntax: string;
+  verdict: string | null; nat: Record<string, unknown> | null; comment: string | null;
+  counter: { packets: number; bytes: number } | null; confidence: number;
+  status: 'MANAGED_CANDIDATE' | 'OPAQUE_UNMANAGED'; unsupported: string[];
 }
-
-export interface ObservedRoute {
-  family: string | number;
-  table: string | number;
-  dst: string;
-  gateway: Nullable<string>;
-  dev: Nullable<string>;
-  proto: Nullable<string>;
-  metric: Nullable<number>;
-  type: Nullable<string>;
-}
-export interface ObservedIpRule {
-  family: string | number;
-  priority: number;
-  selector: Nullable<string>;
-  action: Nullable<string>;
-  table: Nullable<string | number>;
-}
-export interface ObservedRoutes {
-  source: Source;
-  items: ObservedRoute[];
-  rules: ObservedIpRule[];
-}
-
-export type RuleStatus = 'MANAGED_CANDIDATE' | 'OPAQUE_UNMANAGED' | string;
-export interface ObservedRule {
-  handle: Nullable<number>;
-  position: number;
-  source_syntax: string;
-  status: RuleStatus;
-  confidence: Nullable<number>;
-  unsupported: string[];
-  verdict: Nullable<string>;
-  nat: Nullable<{ kind: string; addr?: string; port?: number }>;
-  comment: Nullable<string>;
-  counter: Nullable<{ packets: Nullable<number>; bytes: Nullable<number> }>;
-}
-export interface ObservedChain {
-  name: string;
-  hook: Nullable<string>;
-  type: Nullable<string>;
-  prio: Nullable<number>;
-  policy: Nullable<string>;
-  rules: ObservedRule[];
-}
-export interface ObservedTable {
-  family: string;
-  name: string;
-  owner: string;
-  manager: string;
-  chains: ObservedChain[];
-}
+export interface ImportedChain { name: string; hook: string | null; type: string | null; prio: number | null; policy: string | null; rules: ImportedRule[] }
+export interface ImportedTable { family: string; name: string; owner: string; manager: string; chains: ImportedChain[] }
 export interface RulesetSummary {
-  tables: number;
-  rules: number;
-  managed_candidates: number;
-  opaque: number;
-  owners: string[];
-  ownership: string;
-  conflict: Nullable<string>;
-  shared_hooks: Record<string, string[]>;
+  tables: number; rules: number; managed_candidates: number; opaque: number; owners: string[];
+  ownership: string; conflict: string | null; shared_hooks: Record<string, string[]>;
 }
-export interface ObservedRuleset {
-  source: Source;
-  summary: RulesetSummary;
-  tables: ObservedTable[];
+export interface ObservedRuleset { source: Source; collected_at?: string; tables: ImportedTable[]; summary: RulesetSummary }
+export interface ObservedNat { table: string; family: string; chain: string; hook: string | null; prio: number | null; kind: string; match: string; translate: Record<string, unknown>; owner: string; status: string; packets: number | null }
+export interface Session {
+  family: string; protocol: string; timeout: number; state: string | null; flow_state: string;
+  src: string; dst: string; sport: string | null; dport: string | null; packets: number; bytes: number;
+  reply: { src?: string; dst?: string; sport?: string; dport?: string }; nat: { type: string; to: string } | null; mark?: string | null;
 }
-
-export interface ObservedNatItem {
-  table: string;
-  family: string;
-  chain: string;
-  hook: Nullable<string>;
-  prio: Nullable<number>;
-  kind: string;
-  match: Nullable<string>;
-  translate: Nullable<string>;
-  owner: string;
-  status: RuleStatus;
-  packets: Nullable<number>;
-}
-export interface ObservedNat {
-  source: Source;
-  items: ObservedNatItem[];
-}
-
-export interface ObservedSession {
-  family: string | number;
-  protocol: string;
-  state?: Nullable<string>; // absent for UDP
-  flow_state: Nullable<string>;
-  src: string;
-  dst: string;
-  sport: Nullable<number>;
-  dport: Nullable<number>;
-  packets: Nullable<number>;
-  bytes: Nullable<number>;
-  timeout: Nullable<number>;
-  nat: Nullable<{ type: string; to: string }>;
-  reply: unknown;
-}
-export interface ObservedSessions {
-  source: Source;
-  collected_at: Nullable<string>;
-  total: number;
-  items: ObservedSession[];
-}
-
-export interface Ownership {
-  classification: string;
-  conflict: Nullable<string>;
-  managers: unknown[];
-  dormant: unknown[];
-}
-export interface Drift {
-  state: 'IN_SYNC' | 'DRIFT_DETECTED' | 'UNKNOWN';
-  current_sha256: Nullable<string>;
-  baseline_sha256: Nullable<string>;
-  collected_at: Nullable<string>;
-}
-
-export interface VpnClient {
-  common_name: string;
-  real_address: Nullable<string>;
-  virtual_address: Nullable<string>;
-  bytes_received: Nullable<number>;
-  bytes_sent: Nullable<number>;
-  connected_since: Nullable<string>;
-  cipher: Nullable<string>;
-}
-export interface VpnCertificate {
-  common_name: string;
-  status: string;
-  expires: Nullable<string>;
-  revoked_at: Nullable<string>;
-  serial: Nullable<string>;
-}
-export interface ObservedVpn {
-  source: Source;
-  openvpn: Nullable<{ clients: VpnClient[]; certificates: VpnCertificate[] }>;
-}
-
-/* ------------------------------------------------------------------ explain (production observed) */
-export interface ExplainRequest {
-  src: string;
-  dst: string;
-  proto: string;
-  dport?: number;
-  in_iface: string;
-  icmp_type?: string;
-  ct_state?: string;
-}
-export interface ExplainRuleStep {
-  table: string;
-  chain: string;
-  handle: Nullable<number>;
-  rule: string;
-  owner: string;
-  result: string;
-  detail: Nullable<string>;
-}
-export interface ExplainChain {
-  base_chain: string;
-  priority: number;
-  owner: string;
-  verdict: string;
-  steps: ExplainRuleStep[];
-}
+export interface Sessions extends Observed<Session> { total: number; note?: string }
+export interface Ownership { source: Source; classification: string; conflict: string | null; managers: string[]; shared_hooks: Record<string, string[]>; dormant: string[] }
+export interface Drift { source: Source; collected_at?: string; state: 'IN_SYNC' | 'DRIFT_DETECTED' | 'UNKNOWN'; current_sha256?: string; baseline_sha256?: string }
+export interface VpnClient { common_name: string; real_address: string; virtual_address: string; bytes_received: number; bytes_sent: number; connected_since: string; cipher: string | null }
+export interface VpnCert { common_name: string; status: string; expires: string | null; revoked_at: string | null; serial: string }
+export interface ObservedVpn { source: Source; collected_at?: string; openvpn: { clients: VpnClient[]; certificates: VpnCert[] }; procedure: string; gate: string }
+export interface ExplainStep { table: string; chain: string; handle: number | null; rule: string; owner: string; result: string; detail: string }
+export interface ExplainChain { base_chain: string; priority: number; owner: string; verdict: string; steps: ExplainStep[] }
 export interface ExplainStage {
-  stage: string;
-  verdict?: Nullable<string>;
-  decision?: Nullable<string>;
-  route?: Nullable<Record<string, unknown>>;
-  trace?: Nullable<string[]>;
-  chains?: Nullable<ExplainChain[]>;
-  nat?: Nullable<{ kind: string; addr?: string; port?: number }>;
-  uncertain?: boolean;
+  stage: string; hook?: string; type?: string; verdict?: string; nat?: Record<string, unknown> | null; uncertain?: boolean;
+  chains?: ExplainChain[]; decision?: string; route?: Record<string, unknown> | null; trace?: string[];
 }
-export interface ExplainResponse {
-  final: Nullable<string>;
-  uncertain: boolean;
-  egress: Nullable<string>;
-  dnat: Nullable<string>;
-  snat: Nullable<string>;
-  stages: ExplainStage[];
+export interface ProdExplain { source: Source; kernel_touched: false; final: string; uncertain: boolean; egress?: string; dnat?: string; snat?: string; stages: ExplainStage[] }
+export interface TopKey { key: string; sessions: number; bytes: number }
+export interface AsnRow { asn: number; org: string; country: string; sessions: number; bytes: number }
+export interface GeoRow { country: string; sessions: number; bytes: number; allow?: number; block?: number; threat?: number }
+export interface TopologyNodeT { id: string; type: string; label: string; data: Record<string, unknown> }
+export interface TopologyEdgeT { id: string; source: string; target: string; data: { bps: number | null; pps: number | null; drops: number | null; health: string; sessions?: number | null } }
+export interface Topology { source: Source; nodes: TopologyNodeT[]; edges: TopologyEdgeT[] }
+export type ComplianceState = 'PASS_OBSERVED' | 'POTENTIAL_DEVIATION' | 'UNKNOWN' | 'NOT_APPLICABLE' | 'NOT_OBSERVED';
+export interface ComplianceObs {
+  id: string; family: string; standard: string; section: string; requirement: string; state: ComplianceState;
+  observed: string; evidence: Record<string, unknown>; impact: string; classification: string; lab_test: string | null; production_change: 'NONE';
 }
+export interface StandardRow {
+  standard: string; kind: string; title: string; rfc_status: string | null; bcp_std: string; obsoletes: string[]; obsoleted_by: string[];
+  updated_by: string[]; current_reference: string; priority: string; family: string; feature: string; applicable: string; why: string;
+  section: string; requirement: string; implementation: string; test: string; production_observation: string; status: string; notes: string;
+}
+export interface TimelineItem { ts: string; kind: string; source: string; summary: string; data: Record<string, unknown> }
+export interface NetworkOwnership { network_manager: string; classification: string; conflict: string; routing_owners: string[]; route_protocols: string[]; dormant: string[] }
+export interface ProbeCatalogItem { provider: string; service: string; source: string; last_updated: string | null; fqdns: string[]; ips?: string[]; ports: number[]; protocol: string | null; probe_type: string | null; verification_status: string; measures?: string }
+export interface ProbeCatalog { note: string; probes_authorized: boolean; items: ProbeCatalogItem[] }
+export interface VpnDryStep { order: number; description: string; command: string; files: string[]; effect: string }
+export interface VpnDryRun { executed: false; possible: boolean; cn: string; reason?: string; current_status?: string | null; procedure_source?: string; gate?: string; steps: VpnDryStep[] }
 
-/* ------------------------------------------------------------------ candidate configuration (model.py) */
-export type ZoneAntiSpoof = 'OFF' | 'LOOSE' | 'STRICT' | 'POLICY_BASED';
-export interface Zone {
-  id: string;
-  name: string;
-  description: string;
-  interfaces: string[];
-  antispoof: ZoneAntiSpoof;
+/* ------------------------------------------------------------------ users / audit */
+export interface Roles { roles: Record<string, string[]>; order: string[]; levels: Record<string, number> }
+export interface User {
+  id: string; username: string; display_name: string; roles: string[]; disabled: boolean; expires_at: string | null;
+  mfa_enrolled: boolean; must_change_password: boolean; break_glass: boolean; created_at: string; updated_at: string;
 }
+export interface AuditItem { id: number; ts: string; actor: string; source_ip: string | null; session: string | null; action: string; target: string | null; before: string | null; after: string | null; result: string; reason: string | null; approver: string | null }
+export interface AuditPage { total: number; items: AuditItem[] }
+export interface AuditVerify { ok: boolean; checked: number; head?: string; broken_at?: number; note: string }
+
+/* ------------------------------------------------------------------ canonical model */
+export interface PortRange { start: number; end: number }
+export interface Zone { id: string; name: string; description: string; interfaces: string[]; antispoof: 'OFF' | 'LOOSE' | 'STRICT' | 'POLICY_BASED' }
 export type AddrKind = 'HOST' | 'NETWORK' | 'RANGE' | 'FQDN' | 'ASN' | 'GEO';
-export interface AddressObject {
-  id: string;
-  name: string;
-  kind: AddrKind;
-  value: string;
-  description: string;
-}
-export interface AddressGroup {
-  id: string;
-  name: string;
-  members: string[];
-  description: string;
-}
+export interface AddressObject { id: string; name: string; kind: AddrKind; value: string; description: string }
+export interface AddressGroup { id: string; name: string; members: string[]; description: string }
 export type Proto = 'TCP' | 'UDP' | 'ICMP' | 'ICMPV6' | 'PROTO';
-export interface PortRange {
-  start: number;
-  end: number;
-}
-export interface ServiceObject {
-  id: string;
-  name: string;
-  protocol: Proto;
-  ports: PortRange[];
-  src_ports: PortRange[];
-  icmp_types: string[];
-  proto_number: Nullable<number>;
-  description: string;
-}
-export interface ServiceGroup {
-  id: string;
-  name: string;
-  members: string[];
-  description: string;
-}
-export type PolicyAction = 'ACCEPT' | 'DROP' | 'REJECT' | 'LOG' | 'RATE_LIMIT';
-export interface RateLimit {
-  rate: number;
-  per: 'second' | 'minute' | 'hour';
-  burst: number;
-}
-export interface Schedule {
-  days: number[];
-  start: string;
-  end: string;
-}
+export interface ServiceObject { id: string; name: string; protocol: Proto; ports: PortRange[]; src_ports: PortRange[]; icmp_types: string[]; proto_number: number | null; description: string }
+export interface ServiceGroup { id: string; name: string; members: string[]; description: string }
+export type Action = 'ACCEPT' | 'DROP' | 'REJECT' | 'LOG' | 'RATE_LIMIT';
+export interface Schedule { days: number[]; start: string; end: string }
 export interface FirewallPolicy {
-  id: string;
-  name: string;
-  enabled: boolean;
-  src_zones: string[];
-  dst_zones: string[];
-  src_addrs: string[];
-  dst_addrs: string[];
-  services: string[];
-  schedule: Nullable<Schedule>;
-  action: PolicyAction;
-  rate_limit: Nullable<RateLimit>;
-  log: boolean;
-  nat_behavior: string;
-  qos_class: Nullable<'PROTECTED' | 'NORMAL' | 'CONSTRAINED'>;
-  security_profile: Nullable<string>;
-  description: string;
-  tags: string[];
-  owner?: string;
-  created_by?: string;
-  modified_by?: string;
-  created_at?: string;
-  updated_at?: string;
+  id: string; name: string; enabled: boolean; src_zones: string[]; dst_zones: string[]; src_addrs: string[]; dst_addrs: string[];
+  services: string[]; schedule: Schedule | null; action: Action; rate_limit: { rate: number; per: string; burst: number } | null;
+  log: boolean; nat_behavior: string; qos_class: 'PROTECTED' | 'NORMAL' | 'CONSTRAINED' | null; security_profile: string | null;
+  description: string; tags: string[]; owner: string; created_by: string; modified_by: string; created_at: string; updated_at: string;
 }
 export type NatKind = 'SNAT' | 'MASQUERADE' | 'DNAT' | 'PORT_FORWARD' | 'ONE_TO_ONE' | 'REDIRECT';
 export interface NatRule {
-  id: string;
-  name: string;
-  enabled: boolean;
-  kind: NatKind;
-  family: 4 | 6;
-  in_zones: string[];
-  out_zones: string[];
-  src_addrs: string[];
-  dst_addrs: string[];
-  service: Nullable<string>;
-  translate_addr: Nullable<string>;
-  translate_port: Nullable<number>;
-  hairpin_zones: string[];
-  description: string;
-  tags: string[];
+  id: string; name: string; enabled: boolean; kind: NatKind; family: 4 | 6; in_zones: string[]; out_zones: string[];
+  src_addrs: string[]; dst_addrs: string[]; service: string | null; translate_addr: string | null; translate_port: number | null;
+  hairpin_zones: string[]; description: string; tags: string[];
 }
-export interface Route {
-  /** Not in model.py: routes have no id; the UI falls back to the list index. */
-  id?: string;
-  dst: string;
-  dev: Nullable<string>;
-  gateway: Nullable<string>;
-  table: string;
-  metric: number;
-}
-export interface ManagementAccess {
-  zone: string;
-  service: string;
-  src_addrs: string[];
-}
+export interface Route { id: string; dst: string; dev: string | null; gateway: string | null; table: string; metric: number }
+export interface ManagementAccess { zone: string; service: string; src_addrs: string[] }
 export interface Settings {
-  input_default: 'DROP' | 'REJECT' | 'ACCEPT';
-  forward_default: 'DROP' | 'REJECT' | 'ACCEPT';
-  output_default: 'DROP' | 'ACCEPT';
-  drop_invalid: boolean;
-  icmpv6_essentials: boolean;
-  icmpv4_essentials: boolean;
-  log_rate_per_second: number;
-  log_default_drop: boolean;
-  management: ManagementAccess[];
-  interface_addresses: Record<string, string[]>;
+  input_default: 'DROP' | 'REJECT' | 'ACCEPT'; forward_default: 'DROP' | 'REJECT' | 'ACCEPT'; output_default: 'DROP' | 'ACCEPT';
+  drop_invalid: boolean; icmpv6_essentials: boolean; icmpv4_essentials: boolean; log_rate_per_second: number; log_default_drop: boolean;
+  management: ManagementAccess[]; interface_addresses: Record<string, string[]>;
+}
+export type LinkType = 'FIBER' | 'ETHERNET_TRANSIT' | 'PPPoE' | 'CABLE' | 'DSL' | 'STARLINK' | 'LTE' | '5G' | 'RADIO' | 'SATELLITE' | 'OTHER';
+export interface WanLink {
+  id: string; name: string; interface: string; provider: string; description: string; link_type: LinkType;
+  ipv4_mode: 'DHCP' | 'STATIC' | 'PPPOE' | 'NONE'; ipv4_address: string | null; ipv4_gateway: string | null; additional_blocks: string[];
+  ipv6_mode: 'NONE' | 'SLAAC' | 'DHCPV6' | 'DHCPV6_PD' | 'STATIC'; ipv6_addresses: string[]; ipv6_gateway: string | null; delegated_prefix: string | null;
+  mtu: number; mss_policy: 'AUTO' | 'DISABLED' | 'CUSTOM'; mss_value: number | null; link_speed_mbps: number | null;
+  down_mbps: number; up_mbps: number; cost: number; metered: boolean; priority: number; weight: number | null;
+  health_profile: string | null; failover_group: string | null; lb_group: string | null; nat_policy: 'MASQUERADE' | 'SNAT_POOL' | 'NONE';
+  enabled: boolean; maintenance: boolean; drain: boolean; manual_override: boolean;
+}
+export interface Hysteresis { fail_threshold: number; success_threshold: number; hold_down_s: number; recovery_delay_s: number; min_stable_s: number; flap_limit: number; flap_window_s: number }
+export interface LinkGroup {
+  id: string; name: string; kind: 'FAILOVER' | 'LOAD_BALANCE' | 'SDWAN'; members: string[];
+  mode: 'STATIC_PRIORITY' | 'DYNAMIC_QUALITY'; lb_method: 'WEIGHTED_PER_FLOW' | 'ECMP' | 'POLICY_BASED' | 'APPLICATION_AWARE'; hysteresis: Hysteresis;
+}
+export interface Vlan { id: string; name: string; parent: string; vlan_id: number; mtu: number; zone: string | null; ipv4: string | null; ipv6: string | null; dhcp: boolean; description: string }
+export interface Trunk { id: string; name: string; interface: string; allowed: string[]; native_vlan: number | null }
+export interface LanNetwork {
+  id: string; name: string; interface: string; vlan_id: number | null; zone: string | null; ipv4_cidr: string | null; ipv6_prefix: string | null;
+  mtu: number; dhcp_mode: 'NONE' | 'SERVER' | 'RELAY'; ra_mode: 'NONE' | 'SLAAC' | 'STATEFUL' | 'SLAAC_RDNSS'; dns_mode: 'FIREWALL' | 'UPSTREAM' | 'CUSTOM'; description: string;
+}
+export type BondMode = 'active-backup' | '802.3ad' | 'balance-xor' | 'balance-rr' | 'broadcast' | 'balance-tlb' | 'balance-alb';
+export interface Bond { id: string; name: string; members: string[]; mode: BondMode; mtu: number }
+export interface Probe { kind: 'ICMP' | 'TCP_CONNECT' | 'DNS_QUERY' | 'HTTPS_HEAD' | 'UDP'; target: string; port: number | null; query_name: string | null; expected_status: number | null; timeout_ms: number; weight: number; role: 'GATEWAY' | 'INTERNET' | 'DNS' | 'SERVICE' }
+export interface ProbeSet { id: string; name: string; probes: Probe[]; quorum_up: number; quorum_degraded: number; interval_s: number; jitter_pct: number }
+export type Steering = 'BEST_QUALITY' | 'LOW_LATENCY' | 'LOW_LOSS' | 'LOW_JITTER' | 'CHEAPEST' | 'HIGH_BANDWIDTH' | 'MOST_STABLE' | 'SPECIFIC_WAN' | 'WAN_GROUP';
+export interface QualityProfile { id: string; name: string; max_latency_ms: number; max_loss_pct: number; max_jitter_ms: number; min_availability_pct: number; steering: Steering; weights: Record<string, number> }
+export interface SdwanPolicy {
+  id: string; name: string; enabled: boolean; src_zones: string[]; src_addrs: string[]; dst_addrs: string[]; services: string[];
+  profile: string | null; preference: Steering; specific_link: string | null; group: string | null; fallback: string[]; description: string;
 }
 export interface ConfigDocument {
-  schema_version: number;
-  site_id: string;
-  node_id: string;
-  zones: Zone[];
-  address_objects: AddressObject[];
-  address_groups: AddressGroup[];
-  services: ServiceObject[];
-  service_groups: ServiceGroup[];
-  policies: FirewallPolicy[];
-  nat: NatRule[];
-  routes: Route[];
-  settings: Settings;
+  schema_version: number; site_id: string; node_id: string;
+  zones: Zone[]; address_objects: AddressObject[]; address_groups: AddressGroup[]; services: ServiceObject[]; service_groups: ServiceGroup[];
+  policies: FirewallPolicy[]; nat: NatRule[]; routes: Route[]; settings: Settings;
+  wan_links: WanLink[]; link_groups: LinkGroup[]; vlans: Vlan[]; trunks: Trunk[]; lan_networks: LanNetwork[]; bonds: Bond[];
+  probe_sets: ProbeSet[]; quality_profiles: QualityProfile[]; sdwan_policies: SdwanPolicy[];
 }
 export type CollectionName =
-  | 'zones'
-  | 'address_objects'
-  | 'address_groups'
-  | 'services'
-  | 'service_groups'
-  | 'policies'
-  | 'nat'
-  | 'routes'
-  | 'wan_links'
-  | 'link_groups'
-  | 'vlans'
-  | 'lan_networks'
-  | 'bonds'
-  | 'probe_sets'
-  | 'quality_profiles'
-  | 'sdwan_policies';
+  | 'zones' | 'address_objects' | 'address_groups' | 'services' | 'service_groups' | 'policies' | 'nat' | 'routes'
+  | 'wan_links' | 'link_groups' | 'vlans' | 'trunks' | 'lan_networks' | 'bonds' | 'probe_sets' | 'quality_profiles' | 'sdwan_policies';
+export type CollectionItem<C extends CollectionName> = ConfigDocument[C][number];
 
-export interface ConfigSummary {
-  id: string;
-  name: string;
-  comment?: Nullable<string>;
-  state?: Nullable<string>;
-  created_at?: Nullable<string>;
-  created_by?: Nullable<string>;
-  updated_at?: Nullable<string>;
+/* ------------------------------------------------------------------ candidate config */
+export type ConfigState = 'OBSERVED' | 'IMPORTED' | 'CANDIDATE' | 'STAGED' | 'RUNNING' | 'LAST_KNOWN_GOOD' | 'ROLLED_BACK' | 'FAILED';
+export interface Finding { severity: Severity; code: string; message: string; object_id: string | null; related: string[] }
+export interface ValidationReport { ok: boolean; syntax: 'PASS' | 'FAIL' | 'NOT_RUN'; syntax_output: string; counts: Record<Severity, number>; findings: Finding[] }
+export interface ConfigVersion {
+  id: string; state: ConfigState; parent_id: string | null; name: string; comment: string; author: string; created_at: string; updated_at: string;
+  revision: number; base_observed_sha: string | null; target: string | null; validation_ok: boolean | null; observed_changed_since_creation: boolean;
+  document?: ConfigDocument; validation?: ValidationReport | null;
 }
-export interface ConfigDetail extends ConfigSummary {
-  document: ConfigDocument;
+export interface MutationView extends ConfigVersion { item?: Record<string, unknown>; old_order?: string[]; new_order?: string[]; applied?: false }
+export interface HumanDiffLine { op: '+' | '-' | '~'; collection: string; text: string; old_order?: string[]; new_order?: string[] }
+export interface DiffResult { against: string | null; pending_changes: number; human: HumanDiffLine[]; technical: string }
+export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+export type LockoutDecision = 'OK' | 'UNVERIFIED' | 'HIGH_RISK' | 'BLOCK_APPLY';
+export interface LockoutPath { kind: string; client: string; preserved: boolean | null; via: string; matched?: string }
+export interface RiskResult {
+  risk: { level: RiskLevel; score: number; reasons: string[]; changes: number };
+  management: { web_client: string; ssh_sessions: number; lockout: { decision: LockoutDecision; paths: LockoutPath[] }; break_glass: string };
 }
-export interface CreateConfigRequest {
-  name: string;
-  comment: string;
-  from: string; // "empty" | "sample" | "<id>"
+export interface Rendered { text: string; warnings: string[]; rule_count: number; applied: false }
+export interface NetworkPlan { applied: false; gate: string; iproute2: string[]; nft: string[]; notes: string[] }
+export interface RankingItem {
+  link_id: string; name: string; provider: string; state: string; score: number | null; components: Record<string, number | null> | null;
+  within_thresholds: boolean | null; latency_ms: number | null; jitter_ms: number | null; loss_pct: number | null; availability_pct: number | null;
+  capacity_down_mbps: number; capacity_up_mbps: number; cost: number; metered: boolean; rank: number;
 }
-
-export type Severity = 'ERROR' | 'WARNING' | 'INFO';
-export interface Finding {
-  severity: Severity;
-  code: string;
-  message: string;
-  object_id: Nullable<string>;
-  related: Nullable<string[]>;
+export interface Ranking { profile: string; measured: boolean; items: RankingItem[]; note?: string }
+export interface SteeringCandidate { name: string; score: number | null; latency_ms: number | null; jitter_ms: number | null; loss_pct: number | null; state: string; eligible: boolean; why: string }
+export interface SteeringExplain {
+  source: Source; selected_link: string | null; selected_link_id?: string; policy: string | null; profile: string; preference: string;
+  routing_table?: string; nexthop?: string; egress_interface?: string; nat?: string; flow_stickiness?: string; reason: string;
+  candidates: SteeringCandidate[]; measured: boolean;
 }
-export interface ValidationResult {
-  ok: boolean;
-  syntax: string;
-  syntax_output: Nullable<string>;
-  counts: Nullable<Record<string, number>>;
-  findings: Finding[];
+export interface SimStep { stage: string; result: string; detail: string }
+export interface SimResult {
+  source: Source; kernel_touched: false; final_action: string; reason: string; ingress_zone: string | null; egress_zone: string | null;
+  egress_iface: string | null; route: string | null; chain: string | null; matched_policy_id: string | null; matched_policy_name: string | null;
+  rule_tag: string | null; dnat: string | null; snat: string | null; qos_class: string | null; security_profile: string | null; logged: boolean; steps: SimStep[];
 }
-export interface SimulateRequest {
-  src: string;
-  dst: string;
-  proto: string;
-  dport: number;
-  sport?: number;
-  icmp_type?: string;
-  in_iface?: string;
-  in_zone?: string;
-  ct_state?: string;
+export interface PacketInput {
+  src: string; dst: string; proto: 'TCP' | 'UDP' | 'ICMP' | 'ICMPV6'; dport: number; sport?: number; icmp_type?: string | null;
+  in_iface?: string; in_zone?: string; ct_state?: 'new' | 'established' | 'related' | 'invalid';
 }
-export interface SimulateResponse {
-  final_action: string;
-  reason: string;
-  ingress_zone: Nullable<string>;
-  egress_zone: Nullable<string>;
-  egress_iface: Nullable<string>;
-  route: Nullable<string>;
-  chain: Nullable<string>;
-  matched_policy_id: Nullable<string>;
-  matched_policy_name: Nullable<string>;
-  rule_tag: Nullable<string>;
-  dnat: Nullable<string>;
-  snat: Nullable<string>;
-  qos_class: Nullable<string>;
-  security_profile: Nullable<string>;
-  logged: boolean;
-  steps: { stage: string; result: string; detail: string }[];
+export interface ApprovalComment { author: string; body: string; created_at: string }
+export interface Approval {
+  id: string; version_id: string; target: string; requested_by: string; approved_by: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'APPLIED' | 'EXPIRED'; reason: string | null; created_at: string; decided_at: string | null; comments: ApprovalComment[];
 }
-export interface RenderResponse {
-  text: string;
-  warnings: string[];
-  rule_count: number;
-}
-export interface DiffResponse {
-  diff: string;
-}
-export type ApplyTarget = 'lab:fwc-lab-fw' | 'production';
-
-/* ------------------------------------------------------------------ users & audit */
-export interface RolesResponse {
-  roles: Record<string, string[]>;
-  order: string[];
-}
-export interface User {
-  id: string;
-  username: string;
-  display_name: string;
-  roles: string[];
-  disabled?: boolean;
-  mfa_enrolled?: boolean;
-  must_change_password?: boolean;
-  expires_at?: Nullable<string>;
-  last_login_at?: Nullable<string>;
-  created_at?: Nullable<string>;
-}
-export interface CreateUserRequest {
-  username: string;
-  display_name: string;
-  password: string;
-  roles: string[];
-  expires_at?: string;
-}
-export interface PatchUserRequest {
-  display_name?: string;
-  roles?: string[];
-  disabled?: boolean;
-  expires_at?: string | null;
-}
-export interface AuditEntry {
-  id: string | number;
-  ts: string;
-  actor: Nullable<string>;
-  source_ip: Nullable<string>;
-  action: string;
-  target: Nullable<string>;
-  result: Nullable<string>;
-  reason: Nullable<string>;
-  before: unknown;
-  after: unknown;
-}
-export interface AuditPage {
-  total: number;
-  items: AuditEntry[];
-}
-/** /audit/verify is not detailed in the contract; fields are read defensively. */
-export interface AuditVerify {
-  ok?: boolean;
-  valid?: boolean;
-  checked?: number;
-  count?: number;
-  first_bad_id?: Nullable<string | number>;
-  broken_at?: Nullable<string | number>;
-  detail?: Nullable<string>;
-  [k: string]: unknown;
-}
-
-/* ------------------------------------------------------------------ intel / topology / compliance / misc */
-export interface TopItem {
-  key: string;
-  sessions: Nullable<number>;
-  bytes: Nullable<number>;
-}
-export interface IntelTop {
-  source: Source;
-  items: TopItem[];
-}
-export interface GeoItem {
-  country: string;
-  sessions: Nullable<number>;
-  bytes: Nullable<number>;
-  /** Optional per-mode counters (not in contract v1). Absent = "sem dados", never 0. */
-  allow?: Nullable<number>;
-  block?: Nullable<number>;
-  threat?: Nullable<number>;
-}
-export interface IntelGeo {
-  approximate: boolean;
-  dataset: Nullable<string>;
-  items: GeoItem[];
-}
-export interface AsnItem {
-  asn: number | string;
-  org: Nullable<string>;
-  country: Nullable<string>;
-  sessions: Nullable<number>;
-  bytes: Nullable<number>;
-}
-export interface IntelAsn {
-  dataset: Nullable<string>;
-  items: AsnItem[];
-}
-export interface TopologyNode {
-  id: string;
-  type: string;
-  label: string;
-  data: Nullable<Record<string, unknown>>;
-}
-export interface TopologyEdge {
-  id: string;
-  source: string;
-  target: string;
-  data: Nullable<{
-    bps: Nullable<number>;
-    pps: Nullable<number>;
-    sessions: Nullable<number>;
-    drops: Nullable<number>;
-    health: Nullable<string>;
-  }>;
-}
-export interface Topology {
-  nodes: TopologyNode[];
-  edges: TopologyEdge[];
-}
-export type ComplianceState =
-  | 'PASS_OBSERVED'
-  | 'POTENTIAL_DEVIATION'
-  | 'UNKNOWN'
-  | 'NOT_APPLICABLE'
-  | 'NOT_OBSERVED';
-export interface ComplianceObservation {
-  id: string;
-  family: string;
-  standard: string;
-  section: Nullable<string>;
-  requirement: string;
-  state: ComplianceState | string;
-  observed: Nullable<string>;
-  evidence: unknown;
-  impact: Nullable<string>;
-  classification: Nullable<string>;
-  production_change: string;
-}
-export interface ComplianceMatrix {
-  verified_at: Nullable<string>;
-  items: Record<string, unknown>[];
-}
-export interface TimelineItem {
-  ts: string;
-  kind: string;
-  source: Nullable<string>;
-  summary: string;
-  data: unknown;
-}
-export interface Timeline {
-  items: TimelineItem[];
-}
-export interface JournalGap {
-  start?: Nullable<string>;
-  end?: Nullable<string>;
-  from?: Nullable<string>;
-  to?: Nullable<string>;
-  kind?: Nullable<string>;
-  reason?: Nullable<string>;
-  records_lost?: Nullable<number>;
-  [k: string]: unknown;
-}
-/** /observability/journal is not detailed in the contract; rendered defensively. */
-export interface JournalStatus {
-  state?: Nullable<string>;
-  pressure?: Nullable<string>;
-  gaps?: Nullable<JournalGap[]>;
-  consumers?: Nullable<Record<string, unknown>[]>;
-  [k: string]: unknown;
-}
-export interface LabStatus {
-  available: boolean;
-  reason: Nullable<string>;
-  hard_stops: Nullable<(string | Record<string, unknown>)[]>;
-}
-export interface VpnDryRunRequest {
-  action: 'create' | 'revoke';
-  name: string;
-}
-export interface VpnDryRunResponse {
-  executed: false;
-  steps: { order: number; description: string; command: Nullable<string>; files: Nullable<string[]>; effect: Nullable<string> }[];
-}
-
-/* ------------------------------------------------------------------ network section (candidate model)
- * Item shapes below are the frontend's proposal (contract only names the collections).
- * Unknown extra fields are preserved on edit (the UI merges its form into the original item). */
-export interface NetworkOwnership {
-  network_manager: Nullable<string>;
-  routing_owners: string[];
-  classification: Nullable<string>;
-  conflict: Nullable<string>;
-}
-export type WanAddressing = 'DHCP' | 'STATIC' | 'PPPOE' | 'IPV6' | 'DUAL_STACK';
-export type MssMode = 'AUTO' | 'DISABLED' | 'CUSTOM';
-export interface WanLink {
-  id: string;
-  name: string;
-  enabled?: boolean;
-  interface: string;
-  addressing: WanAddressing;
-  ipv4_cidr?: Nullable<string>;
-  gateway4?: Nullable<string>;
-  ipv6_cidr?: Nullable<string>;
-  gateway6?: Nullable<string>;
-  routed_blocks?: string[];
-  pppoe_username?: Nullable<string>;
-  provider?: Nullable<string>;
-  bandwidth_down_mbps?: Nullable<number>;
-  bandwidth_up_mbps?: Nullable<number>;
-  cost?: Nullable<number>;
-  mtu?: Nullable<number>;
-  mss_mode?: MssMode;
-  mss_value?: Nullable<number>;
-  quality_profile?: Nullable<string>;
-  probe_set?: Nullable<string>;
-  link_group?: Nullable<string>;
-  role?: 'PRIMARY' | 'BACKUP' | 'ACTIVE';
-  description?: string;
-}
-export interface LinkGroup {
-  id: string;
-  name: string;
-  mode: 'FAILOVER' | 'LOAD_BALANCE';
-  members: string[];
-  description?: string;
-}
-export interface DhcpScope {
-  enabled: boolean;
-  range_start?: Nullable<string>;
-  range_end?: Nullable<string>;
-  lease_seconds?: Nullable<number>;
-  dns?: string[];
-}
-export interface Vlan {
-  id: string;
-  name: string;
-  parent: string;
-  vlan_id: number;
-  cidr?: Nullable<string>;
-  mtu?: Nullable<number>;
-  zone?: Nullable<string>;
-  dhcp?: Nullable<DhcpScope>;
-  description?: string;
-}
-export interface LanNetwork {
-  id: string;
-  name: string;
-  interface: string;
-  cidr: string;
-  gateway?: Nullable<string>;
-  zone?: Nullable<string>;
-  dhcp?: Nullable<DhcpScope>;
-  description?: string;
-}
-export interface Bond {
-  id: string;
-  name: string;
-  mode: string;
-  members: string[];
-  mtu?: Nullable<number>;
-  lacp_rate?: Nullable<string>;
-  miimon?: Nullable<number>;
-  description?: string;
-}
-export interface ProbeSet {
-  id: string;
-  name: string;
-  probe_type: string;
-  targets: string[];
-  interval_s?: Nullable<number>;
-  enabled?: boolean;
-  description?: string;
-}
-export interface QualityProfile {
-  id: string;
-  name: string;
-  max_latency_ms?: Nullable<number>;
-  max_jitter_ms?: Nullable<number>;
-  max_loss_pct?: Nullable<number>;
-  min_availability_pct?: Nullable<number>;
-  description?: string;
-}
-export interface SdwanPolicy {
-  id: string;
-  name: string;
-  enabled?: boolean;
-  src_addrs: string[];
-  profile: string;
-  preferred_links: string[];
-  criterion: string;
-  fallback: string[];
-  description?: string;
-}
-export interface SdwanRankingItem {
-  link_id: string;
-  name: string;
-  provider: Nullable<string>;
-  state: Nullable<string>;
-  score: Nullable<number>;
-  latency_ms: Nullable<number>;
-  jitter_ms: Nullable<number>;
-  loss_pct: Nullable<number>;
-  availability_pct: Nullable<number>;
-  capacity_down_mbps: Nullable<number>;
-  cost: Nullable<number>;
-  rank: Nullable<number>;
-  components: Nullable<Record<string, unknown>>;
-  /** Optional (not in contract): utilization and sessions per link. */
-  utilization_pct?: Nullable<number>;
-  sessions?: Nullable<number>;
-}
-export interface SdwanRanking {
-  profile: string;
-  measured: boolean;
-  items: SdwanRankingItem[];
-}
-export interface SdwanExplainRequest {
-  src: string;
-  dst: string;
-  proto: string;
-  dport?: number;
-  profile?: string;
-}
-export interface SdwanExplainResponse {
-  selected_link: Nullable<string>;
-  routing_table: Nullable<string>;
-  nexthop: Nullable<string>;
-  nat: Nullable<string>;
-  policy: Nullable<string>;
-  reason: Nullable<string>;
-  candidates: {
-    name: string;
-    score: Nullable<number>;
-    latency_ms: Nullable<number>;
-    jitter_ms: Nullable<number>;
-    loss_pct: Nullable<number>;
-    eligible: boolean;
-    why: Nullable<string>;
-  }[];
-}
-export interface ProbeCatalogItem {
-  provider: string;
-  service: string;
-  source: Nullable<string>;
-  last_updated: Nullable<string>;
-  fqdns: string[];
-  ports: (number | string)[];
-  protocol: Nullable<string>;
-  probe_type: Nullable<string>;
-  verification_status: Nullable<string>;
-}
+/** Apply state machine (§381). The UI only renders states reported by the backend. */
+export type ApplyState =
+  | 'PRECHECK' | 'VALIDATING' | 'SIMULATING' | 'MANAGEMENT_SAFETY_CHECK' | 'BACKUP' | 'STAGING' | 'APPLYING'
+  | 'VERIFYING' | 'WAITING_CONFIRMATION' | 'COMMITTED' | 'ROLLING_BACK' | 'RESTORED' | 'FAILED';
+export interface ApplyTimelineEntry { ts: number | string; state: ApplyState; ok: boolean; detail: string }
+export interface ApplyResponse { tx?: string; result: string; stage?: string; rollback_in_s?: number; watchdog?: string; timeline?: ApplyTimelineEntry[] }

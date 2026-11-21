@@ -18,7 +18,7 @@ NETWORK_GATES = {g: False for g in ("INTERFACE_MANAGEMENT", "VLAN_MANAGEMENT", "
                                      "BONDING", "BRIDGING", "DHCP_SERVER", "IPV6_RA_DHCPV6")}
 PROBES_TO_THIRD_PARTIES_AUTHORIZED = False   # v4 §10 hard stop: active WAN probes generate third-party traffic
 
-LAB_NETNS_RE = re.compile(r"^fwc-lab-[a-z0-9-]{1,32}$")
+LAB_NETNS_RE = re.compile(r"^fwc-lab-[a-z0-9-]{1,32}\Z")
 
 
 class AdoptionNotAuthorized(PermissionError):

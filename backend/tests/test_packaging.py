@@ -32,3 +32,10 @@ def test_deb_excludes_write_broker():
         pytest.skip("deb not built")
     out = subprocess.run(["dpkg-deb", "-c", debs[0]], capture_output=True, text=True).stdout
     assert "broker_write" not in out and "/tests/" not in out
+
+
+def test_proxy_headers_hardening():
+    unit = open(os.path.join(ROOT, "packaging/systemd/fw-control-api.service")).read()
+    assert "--no-proxy-headers" in unit                      # review #2
+    conf = open(os.path.join(ROOT, "packaging/nginx/fw-control.conf")).read()
+    assert conf.count("proxy_set_header X-Forwarded-For $remote_addr;") == 2

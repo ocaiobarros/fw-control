@@ -60,7 +60,7 @@ class CommentIn(BaseModel):
 class SteerIn(BaseModel):
     src: str
     dst: str
-    proto: str = Field("TCP", regex="^(TCP|UDP|ICMP|ICMPV6)$")
+    proto: str = Field("TCP", regex=r"^(TCP|UDP|ICMP|ICMPV6)\Z")
     dport: int = Field(0, ge=0, le=65535)
     profile: Optional[str] = Field(None, max_length=40)
     in_zone: Optional[str] = Field(None, max_length=63)
@@ -220,19 +220,22 @@ def register(app, st, ready, perm, reauth):
         return {**out, "old_order": old, "new_order": [by[i].name for i in body.ids], "applied": False}
 
     # ---------------------------------------------------------------- analysis
-    def _persist_validation(cid, rep):
-        db.conn().execute("UPDATE config_versions SET validation=? WHERE id=?", (json.dumps(rep), cid))
+    def _persist_validation(cid, rep, revision):
+        rep["revision"] = revision
+        # only store if the document did not change while validating (review #12)
+        db.conn().execute("UPDATE config_versions SET validation=? WHERE id=? AND revision=?", (json.dumps(rep), cid, revision))
 
     @app.post("/api/v1/configs/{cid}/validate")
     def do_validate(cid: str, ctx: Ctx = Depends(perm("policy.read"))):
-        doc = load(row(cid))
+        r0 = row(cid)
+        doc = load(r0)
         rep = validate(doc, syntax_check=True).to_dict()
         net = network_validation(doc)
         rep["findings"] += net["findings"]
         for k in rep["counts"]:
             rep["counts"][k] += net["counts"].get(k, 0)
         rep["ok"] = rep["ok"] and net["ok"]
-        _persist_validation(cid, rep)
+        _persist_validation(cid, rep, r0["revision"])
         audit.write(ctx.username, "config.validate", "PASS" if rep["ok"] else "FAIL", target=cid, source_ip=ctx.ip)
         return rep
 
@@ -319,18 +322,18 @@ def register(app, st, ready, perm, reauth):
     def stage(cid: str, ctx: Ctx = Depends(perm("policy.write"))):
         r = row(cid)
         val = json.loads(r["validation"]) if r["validation"] else None
-        if not val or not val["ok"]:
-            raise Problem(409, "NOT_VALIDATED", "Valide o candidato (sem erros) antes de STAGE")
+        if not val or not val["ok"] or val.get("revision") != r["revision"]:
+            raise Problem(409, "NOT_VALIDATED", "Valide esta revisão exata do candidato (sem erros) antes de STAGE")
         db.conn().execute("UPDATE config_versions SET state='STAGED', updated_at=? WHERE id=? AND state='CANDIDATE'", (timeutil.iso(), cid))
         audit.write(ctx.username, "config.stage", "SUCCESS", target=cid, source_ip=ctx.ip)
         return view(row(cid))
 
     @app.post("/api/v1/configs/{cid}/request-apply", status_code=201)
     def request_apply(cid: str, body: ApplyIn, ctx: Ctx = Depends(perm("policy.write"))):
-        row(cid)
+        r = row(cid)
         rid = str(uuid.uuid4())
-        db.conn().execute("INSERT INTO change_requests (id,version_id,target,requested_by,status,reason,created_at) VALUES (?,?,?,?,?,?,?)",
-                          (rid, cid, body.target, ctx.username, "PENDING", body.reason, timeutil.iso()))
+        db.conn().execute("INSERT INTO change_requests (id,version_id,target,requested_by,status,reason,created_at,revision) "
+                          "VALUES (?,?,?,?,?,?,?,?)", (rid, cid, body.target, ctx.username, "PENDING", body.reason, timeutil.iso(), r["revision"]))
         audit.write(ctx.username, "change.request", "SUCCESS", target=cid, reason=body.reason, after={"target": body.target}, source_ip=ctx.ip)
         return {"id": rid, "status": "PENDING"}
 
@@ -380,11 +383,14 @@ def register(app, st, ready, perm, reauth):
                         after={"target": body.target}, source_ip=ctx.ip)
             raise gate.AdoptionNotAuthorized(f"apply ao host de produção bloqueado ({gate.GATE_STATE})")
         netns = gate.assert_lab_target(body.target[4:])
+        if r["state"] != "STAGED":
+            raise Problem(409, "NOT_STAGED", "Somente candidatos validados e em STAGE podem ser aplicados")
         rk = _risk(cid, request, ctx)
         if rk["management"]["lockout"]["decision"] == "BLOCK_APPLY":
             raise Problem(409, "BLOCK_APPLY", "Esta configuração removeria todos os caminhos conhecidos de gerenciamento", extra=rk)
         if st.settings.four_eyes and not db.conn().execute(
-                "SELECT 1 FROM change_requests WHERE version_id=? AND status='APPROVED'", (cid,)).fetchone():
+                "SELECT 1 FROM change_requests WHERE version_id=? AND status='APPROVED' AND revision=? AND target=?",
+                (cid, r["revision"], body.target)).fetchone():
             raise Problem(409, "APPROVAL_REQUIRED", "Four-eyes ativo: solicite e obtenha aprovação")
         ok, missing = check_links(["veth"])
         audit.write(ctx.username, "config.apply", "UNAVAILABLE", target=cid, reason=body.reason,

@@ -36,6 +36,13 @@ def nset(items: List[str]) -> str:
     return items[0] if len(items) == 1 else "{ " + ", ".join(items) + " }"
 
 
+MAX_RENDERED_RULES = 20000
+
+
+class RenderTooLarge(ValueError):
+    pass
+
+
 @dataclass
 class Compiled:
     text: str
@@ -51,6 +58,7 @@ class Compiler:
         self.doc, self.table = doc, table
         self.sets: Dict[str, str] = {}
         self.out = Compiled(text="")
+        self._count = 0
 
     # ------------------------------------------------------------ helpers
     def ifaces(self, zones: List[str]) -> Optional[List[List[str]]]:
@@ -78,7 +86,7 @@ class Compiler:
         for o in objs:
             nets = o.static_networks()
             if nets is None:
-                setname = f"dyn{fam}_{o.id.replace('-', '')[:12]}"
+                setname = f"dyn{fam}_" + "".join(ch for ch in o.id if ch.isalnum())[:12]
                 self.sets[setname] = "ipv4_addr" if fam == 4 else "ipv6_addr"
                 self.out.warnings.append(f"{o.kind} object {o.name!r} renders as set @{setname} (filled by resolver)")
                 alts.append("@" + setname)
@@ -176,6 +184,9 @@ class Compiler:
                             m.append(sc)
                         match = " ".join(m)
                         chains[chain] += self.verdict(p, match, svc, comment)
+                        self._count += 2
+                        if self._count > MAX_RENDERED_RULES:
+                            raise RenderTooLarge(f"candidato geraria mais de {MAX_RENDERED_RULES} regras; simplifique objetos/zonas")
         return chains
 
     def verdict(self, p: FirewallPolicy, match: str, svc, comment: str) -> List[str]:

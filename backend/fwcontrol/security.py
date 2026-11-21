@@ -6,6 +6,7 @@ import hmac
 import json
 import os
 import secrets
+import threading
 import uuid
 from typing import List, Optional
 
@@ -26,6 +27,22 @@ from .rbac import MFA_REQUIRED_ROLES, ROLES
 # Argon2id (RFC 9106 second recommended option: m=64 MiB, t=3, p=4 -> p=1 to respect the appliance CPU budget)
 PH = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=1, hash_len=32, salt_len=16)
 _DUMMY_HASH = PH.hash(secrets.token_hex(16))
+# Each Argon2 op allocates 64 MiB outside the GIL. Bound concurrency so N parallel logins cannot OOM the API
+# (security review #1). Excess callers wait briefly, then get 503 instead of exhausting memory.
+_KDF_SLOTS = threading.BoundedSemaphore(int(os.environ.get("FWC_KDF_CONCURRENCY", "1")))
+
+
+class KdfBusy(Exception):
+    pass
+
+
+def _kdf(fn, *a):
+    if not _KDF_SLOTS.acquire(timeout=10):
+        raise KdfBusy()
+    try:
+        return fn(*a)
+    finally:
+        _KDF_SLOTS.release()
 
 COMMON_PASSWORDS = {
     "password", "password1", "password123", "123456789012", "qwertyuiop12", "administrator", "admin123456",
@@ -57,14 +74,20 @@ def check_password_policy(pw: str, username: str = "") -> List[str]:
 
 
 def hash_password(pw: str) -> str:
-    return PH.hash(pw)
+    return _kdf(PH.hash, pw)
 
 
 def verify_password(h: Optional[str], pw: str) -> bool:
     try:
-        return PH.verify(h or _DUMMY_HASH, pw) and h is not None
+        return _kdf(PH.verify, h or _DUMMY_HASH, pw) and h is not None
     except (VerifyMismatchError, VerificationError, InvalidHashError):
         return False
+
+
+def recovery_hash(key: bytes, code: str) -> str:
+    """Recovery codes are 64-bit random secrets: a keyed HMAC (pepper in secret.key) is sufficient and avoids
+    running up to 10 Argon2 ops per attempt (review #1)."""
+    return "hmac-sha256$" + hmac.new(key, code.strip().lower().encode(), hashlib.sha256).hexdigest()
 
 
 def sha256(s: str) -> str:
@@ -81,7 +104,9 @@ class SecretBox:
             with os.fdopen(fd, "wb") as f:
                 f.write(Fernet.generate_key())
         with open(key_path, "rb") as f:
-            self.f = Fernet(f.read().strip())
+            raw = f.read().strip()
+        self.f = Fernet(raw)
+        self.pepper = hashlib.sha256(b"fwc-recovery-pepper|" + raw).digest()
 
     def seal(self, s: str) -> bytes:
         return self.f.encrypt(s.encode())
@@ -127,6 +152,22 @@ class Audit:
         else:
             with self.db.tx() as c:
                 _do(c)
+
+    def verify_incremental(self) -> dict:
+        """Verify only rows appended since the last verified checkpoint (kv table)."""
+        c = self.db.conn()
+        cp = c.execute("SELECT v FROM kv WHERE k='audit_checkpoint'").fetchone()
+        last_id, prev = (json.loads(cp[0]) if cp else (0, self.GENESIS))
+        n = 0
+        for r in c.execute("SELECT * FROM audit WHERE id > ? ORDER BY id LIMIT 5000", (last_id,)):
+            rec = {k: r[k] for k in ("ts", "actor", "source_ip", "session", "action", "target", "before", "after",
+                                     "result", "reason", "approver")}
+            if r["prev_hash"] != prev or sha256(prev + json.dumps(rec, sort_keys=True)) != r["hash"]:
+                return {"ok": False, "broken_at": r["id"], "checked": n}
+            last_id, prev, n = r["id"], r["hash"], n + 1
+        c.execute("INSERT INTO kv (k, v) VALUES ('audit_checkpoint', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                  (json.dumps([last_id, prev]),))
+        return {"ok": True, "checked": n, "head": prev, "incremental": True}
 
     def verify(self) -> dict:
         """Recompute the hash chain. Tamper EVIDENCE only (a DB owner can rewrite the whole chain)."""
@@ -194,22 +235,31 @@ class Identity:
             self.audit.write(actor, "user.password.change", "SUCCESS", target=u["username"], source_ip=source_ip, conn=c)
 
     # ---------------- login
+    def _fail(self, u):
+        """Atomic increment (review #13) + exponential temporary lock."""
+        row = self.db.conn().execute("UPDATE users SET failed_logins = failed_logins + 1 WHERE id=? RETURNING failed_logins",
+                                     (u["id"],)).fetchone()
+        fails = row[0]
+        if fails >= 5:
+            self.db.conn().execute("UPDATE users SET locked_until=? WHERE id=?",
+                                   (timeutil.later(min(900, 30 * 2 ** (fails - 5))), u["id"]))
+
     def login(self, username, password, totp_code=None, recovery_code=None, source_ip=None, user_agent=None):
         c = self.db.conn()
         u = c.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
-        ok = verify_password(u["password_hash"] if u else None, password)  # constant-ish time path
+        actor = u["username"] if u else "<desconhecido>"   # never store what was typed (could be a password)
+        locked = bool(u and u["locked_until"] and timeutil.parse(u["locked_until"]) > timeutil.now())
+        ok = verify_password(u["password_hash"] if u else None, password)  # always run the KDF (uniform timing)
+        if locked:  # same answer whatever the password: no oracle during lockout (review #4)
+            self.audit.write(actor, "auth.login", "FAILURE", reason="locked", source_ip=source_ip)
+            raise AuthError("LOCKED", "conta temporariamente bloqueada", 423)
         if not u or not ok:
             if u:
-                fails = u["failed_logins"] + 1
-                lock = timeutil.later(min(900, 30 * 2 ** max(0, fails - 5))) if fails >= 5 else None
-                c.execute("UPDATE users SET failed_logins=?, locked_until=? WHERE id=?", (fails, lock, u["id"]))
-            self.audit.write(username or "?", "auth.login", "FAILURE", reason="invalid credentials", source_ip=source_ip)
+                self._fail(u)
+            self.audit.write(actor, "auth.login", "FAILURE", reason="invalid credentials", source_ip=source_ip)
             raise AuthError("INVALID_CREDENTIALS", "usuário ou senha inválidos")
-        if u["locked_until"] and timeutil.parse(u["locked_until"]) > timeutil.now():
-            self.audit.write(username, "auth.login", "FAILURE", reason="locked", source_ip=source_ip)
-            raise AuthError("LOCKED", "conta temporariamente bloqueada", 423)
-        if u["disabled"] or (u["expires_at"] and timeutil.parse(u["expires_at"]) < timeutil.now()):
-            self.audit.write(username, "auth.login", "FAILURE", reason="disabled/expired", source_ip=source_ip)
+        if u["disabled"] or (u["expires_at"] and _expired(u["expires_at"])):
+            self.audit.write(actor, "auth.login", "FAILURE", reason="disabled/expired", source_ip=source_ip)
             raise AuthError("DISABLED", "conta desabilitada ou expirada", 403)
         mfa_ok = False
         if u["totp_enabled"]:
@@ -218,7 +268,9 @@ class Identity:
             elif recovery_code:
                 mfa_ok = self._use_recovery(u, recovery_code)
             if not mfa_ok:
-                self.audit.write(username, "auth.login", "FAILURE",
+                if totp_code or recovery_code:
+                    self._fail(u)               # MFA guesses count toward lockout (review #4)
+                self.audit.write(actor, "auth.login", "FAILURE",
                                  reason="mfa required" if not (totp_code or recovery_code) else "invalid mfa", source_ip=source_ip)
                 raise AuthError("MFA_REQUIRED" if not (totp_code or recovery_code) else "INVALID_MFA",
                                 "código MFA necessário" if not (totp_code or recovery_code) else "código MFA inválido")
@@ -230,7 +282,7 @@ class Identity:
                   "VALUES (?,?,?,?,?,?,?,?,?,0)",
                   (sha256(token), u["id"], csrf, ts, ts, timeutil.later(self.abs_s), source_ip, (user_agent or "")[:200],
                    int(mfa_ok)))
-        self.audit.write(username, "auth.login", "SUCCESS", source_ip=source_ip, session=sha256(token)[:12])
+        self.audit.write(actor, "auth.login", "SUCCESS", source_ip=source_ip, session=sha256(token)[:12])
         return token, csrf, self.session_info(u, mfa_ok)
 
     def session_info(self, u, mfa_ok):
@@ -254,7 +306,8 @@ class Identity:
             c.execute("UPDATE sessions SET revoked=1 WHERE id_hash=?", (h,))
             return None
         u = self.get_user(s["user_id"])
-        if not u or u["disabled"]:
+        if not u or u["disabled"] or (u["expires_at"] and _expired(u["expires_at"])):
+            c.execute("UPDATE sessions SET revoked=1 WHERE id_hash=?", (h,))
             return None
         c.execute("UPDATE sessions SET last_seen=? WHERE id_hash=?", (timeutil.iso(), h))
         return {"session_hash": h, "csrf": s["csrf"], "user": u, "roles": self.roles(u["id"]), "mfa_ok": bool(s["mfa_ok"])}
@@ -273,16 +326,17 @@ class Identity:
         uri = pyotp.TOTP(secret).provisioning_uri(name=u["username"], issuer_name="FIREWALL CONTROL")
         return {"secret": secret, "otpauth_uri": uri}  # shown ONCE during enrollment
 
-    def totp_confirm(self, uid, code, actor):
+    def totp_confirm(self, uid, code, actor, session_hash=None):
         u = self.get_user(uid)
         if not u["totp_secret_enc"] or not self._check_totp(u, code, allow_disabled=True):
             raise AuthError("INVALID_MFA", "código inválido", 422)
-        codes = [secrets.token_hex(5) for _ in range(10)]
+        codes = [secrets.token_hex(8) for _ in range(10)]   # 64-bit one-time codes
         with self.db.tx() as c:
             c.execute("UPDATE users SET totp_enabled=1 WHERE id=?", (uid,))
             c.execute("DELETE FROM recovery_codes WHERE user_id=?", (uid,))
-            c.executemany("INSERT INTO recovery_codes (user_id, code_hash) VALUES (?,?)", [(uid, hash_password(x)) for x in codes])
-            c.execute("UPDATE sessions SET mfa_ok=1 WHERE user_id=? AND revoked=0", (uid,))
+            c.executemany("INSERT INTO recovery_codes (user_id, code_hash) VALUES (?,?)",
+                          [(uid, recovery_hash(self.box.pepper, x)) for x in codes])
+            c.execute("UPDATE sessions SET mfa_ok=1 WHERE id_hash=? AND user_id=?", (session_hash, uid))
             self.audit.write(actor, "user.mfa.enroll", "SUCCESS", target=u["username"], conn=c)
         return codes  # shown ONCE; only hashes are stored
 
@@ -299,14 +353,22 @@ class Identity:
             if ctr <= u["totp_last_counter"]:
                 continue  # replay protection
             if hmac.compare_digest(totp.at(ctr * 30), code):
-                self.db.conn().execute("UPDATE users SET totp_last_counter=? WHERE id=?", (ctr, u["id"]))
-                return True
+                n = self.db.conn().execute("UPDATE users SET totp_last_counter=? WHERE id=? AND totp_last_counter < ?",
+                                           (ctr, u["id"], ctr)).rowcount
+                return n == 1   # a parallel login already consumed this step -> reject (atomic)
         return False
 
     def _use_recovery(self, u, code):
-        for r in self.db.conn().execute("SELECT id, code_hash FROM recovery_codes WHERE user_id=? AND used_at IS NULL", (u["id"],)):
-            if verify_password(r["code_hash"], code.strip()):
-                self.db.conn().execute("UPDATE recovery_codes SET used_at=? WHERE id=?", (timeutil.iso(), r["id"]))
-                self.audit.write(u["username"], "user.mfa.recovery_code_used", "SUCCESS")
-                return True
-        return False
+        want = recovery_hash(self.box.pepper, code[:64])
+        n = self.db.conn().execute("UPDATE recovery_codes SET used_at=? WHERE user_id=? AND code_hash=? AND used_at IS NULL",
+                                   (timeutil.iso(), u["id"], want)).rowcount
+        if n == 1:
+            self.audit.write(u["username"], "user.mfa.recovery_code_used", "SUCCESS")
+        return n == 1
+
+
+def _expired(ts: str) -> bool:
+    try:
+        return timeutil.parse_any(ts) < timeutil.now()
+    except ValueError:
+        return True   # unparseable expiry = treat as expired (fail closed), never 500

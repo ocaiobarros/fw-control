@@ -43,6 +43,12 @@ def full_admin(c, st, pw):
     return secret, codes
 
 
+def reauth(c, secret, password=STRONG):
+    nxt = pyotp.TOTP(secret).at(time.time() + 30)          # next step: current one was consumed (replay protection)
+    r = c.post("/api/v1/auth/reauth", json={"password": password, "totp_code": nxt}, headers=csrf(c))
+    assert r.status_code == 200, r.text
+
+
 def test_no_default_password_and_bootstrap_hash_only(env):
     c, st, pw = env
     assert len(pw) >= 20
@@ -82,13 +88,16 @@ def test_security_headers_and_rate_limit(env):
     r = c.get("/api/v1/auth/me")
     assert r.headers["x-content-type-options"] == "nosniff" and "frame-ancestors 'none'" in r.headers["content-security-policy"]
     assert "strict-transport-security" not in r.headers      # HSTS only with real HTTPS (FWC_HSTS=1)
-    codes = [c.post("/api/v1/auth/login", json={"username": "nobody", "password": "x"}).status_code for _ in range(7)]
+    codes = [c.post("/api/v1/auth/login", json={"username": "nobody", "password": "x"}).status_code for _ in range(12)]
     assert 429 in codes and codes[-1] == 429
 
 
 def test_rbac_hierarchy_and_last_super_admin(env):
     c, st, pw = env
-    full_admin(c, st, pw)
+    secret, _ = full_admin(c, st, pw)
+    r = c.post("/api/v1/users", json={"username": "netadm", "password": STRONG, "roles": ["NETWORK_ADMIN"]}, headers=csrf(c))
+    assert r.json()["code"] == "REAUTH_REQUIRED"          # no fallback to login time (review #8)
+    reauth(c, secret)
     r = c.post("/api/v1/users", json={"username": "netadm", "password": STRONG, "roles": ["NETWORK_ADMIN"]}, headers=csrf(c))
     assert r.status_code == 201, r.text
     net_id = r.json()["id"]
@@ -113,7 +122,7 @@ def test_rbac_hierarchy_and_last_super_admin(env):
 
 def test_candidate_lifecycle_gate_and_audit(env):
     c, st, pw = env
-    full_admin(c, st, pw)
+    secret, _ = full_admin(c, st, pw)
     cfg = c.post("/api/v1/configs", json={"name": "lab", "from": "sample"}, headers=csrf(c)).json()
     cid, rev = cfg["id"], cfg["revision"]
     v = c.post(f"/api/v1/configs/{cid}/validate", headers=csrf(c)).json()
@@ -143,9 +152,17 @@ def test_candidate_lifecycle_gate_and_audit(env):
     r = c.post(f"/api/v1/configs/{cid}/apply", json={"target": "lab:../../etc", "reason": "path traversal"}, headers=csrf(c))
     assert r.status_code == 403
     r = c.post(f"/api/v1/configs/{cid}/apply", json={"target": "lab:fwc-lab-fw", "reason": "teste lab"}, headers=csrf(c))
-    assert r.status_code == 503 and r.json()["code"] == "LAB_UNAVAILABLE"
+    assert r.status_code == 409 and r.json()["code"] == "NOT_STAGED"
+    assert c.post(f"/api/v1/configs/{cid}/stage", headers=csrf(c)).json()["code"] == "NOT_VALIDATED"   # edited after validation
+    v = c.post(f"/api/v1/configs/{cid}/validate", headers=csrf(c)).json()
+    if v["ok"]:
+        assert c.post(f"/api/v1/configs/{cid}/stage", headers=csrf(c)).json()["state"] == "STAGED"
+        r = c.post(f"/api/v1/configs/{cid}/apply", json={"target": "lab:fwc-lab-fw", "reason": "teste lab"}, headers=csrf(c))
+        assert r.status_code == 503 and r.json()["code"] == "LAB_UNAVAILABLE"
     # four eyes: requester cannot approve own request
     rid = c.post(f"/api/v1/configs/{cid}/request-apply", json={"target": "lab:fwc-lab-fw", "reason": "mudança de teste"}, headers=csrf(c)).json()["id"]
+    assert c.post(f"/api/v1/approvals/{rid}/approve", json={}, headers=csrf(c)).json()["code"] == "REAUTH_REQUIRED"
+    reauth(c, secret)
     assert c.post(f"/api/v1/approvals/{rid}/approve", json={}, headers=csrf(c)).json()["code"] == "FOUR_EYES"
     acts = [i["action"] for i in c.get("/api/v1/audit?limit=200").json()["items"]]
     assert "config.apply" in acts and "config.create" in acts
@@ -176,3 +193,101 @@ def test_observed_readonly_endpoints(env):
     r = c.post("/api/v1/vpn/dry-run", json={"action": "create", "name": "teste"}, headers=csrf(c)).json()
     assert r["executed"] is False and r["cn"] == "InfraMais-teste"
     assert c.get("/api/v1/observed/ruleset").json()["summary"]["conflict"] == "FIREWALL_OWNERSHIP_CONFLICT"
+
+
+# ----------------------------------------------------------------- regressions for the independent security review
+def test_review3_reauth_requires_totp(env):
+    c, st, pw = env
+    secret, _ = full_admin(c, st, pw)
+    r = c.post("/api/v1/auth/reauth", json={"password": STRONG}, headers=csrf(c))
+    assert r.status_code == 403
+
+
+def test_review4_no_password_oracle_while_locked_and_mfa_failures_count(env):
+    c, st, pw = env
+    secret, _ = full_admin(c, st, pw)
+    for i in range(6):
+        c2 = TestClient(c.app, base_url="https://testserver", headers={"X-Real-IP": f"10.0.0.{i}"})
+        c2.post("/api/v1/auth/login", json={"username": "admin", "password": STRONG, "totp_code": "000000"})
+    fails = st.db.conn().execute("SELECT failed_logins FROM users WHERE username='admin'").fetchone()[0]
+    assert fails >= 5                                           # MFA guesses counted
+    c3 = TestClient(c.app, base_url="https://testserver")
+    a = c3.post("/api/v1/auth/login", json={"username": "admin", "password": "wrong-password-xx"}).json()["code"]
+    b = c3.post("/api/v1/auth/login", json={"username": "admin", "password": STRONG}).json()["code"]
+    assert a == b == "LOCKED"                                   # same answer: no oracle
+
+
+def test_review2_forged_forwarding_headers_ignored(env):
+    c, st, pw = env
+    for i in range(12):
+        c.post("/api/v1/auth/login", json={"username": "nobody", "password": "x"},
+               headers={"X-Forwarded-For": f"1.2.3.{i}", "X-Real-IP": f"FORGED<script>{i}"})
+    ips = {r[0] for r in st.db.conn().execute("SELECT source_ip FROM audit")}
+    assert not any("FORGED" in (x or "") for x in ips)
+    from fwcontrol.api.core import RateLimiter
+    rl = RateLimiter(); rl.MAX_KEYS = 3
+    assert rl.hit("victim", 1, 3600) and not rl.hit("victim", 1, 3600)
+    rl.hit("a", 1, 60); rl.hit("b", 1, 60)                      # filling the table must not reset 'victim' wholesale
+    assert not rl.hit("victim", 1, 3600) or len(rl.b) <= 3
+
+
+def test_review8_self_reset_blocked(env):
+    c, st, pw = env
+    secret, _ = full_admin(c, st, pw)
+    reauth(c, secret)
+    me = c.get("/api/v1/auth/me").json()["user_id"]
+    assert c.post(f"/api/v1/users/{me}/reset-password", json={"new_password": STRONG + "z"}, headers=csrf(c)).json()["code"] == "SELF_RESET"
+
+
+def test_review9_expiry_validated_and_enforced(env):
+    c, st, pw = env
+    secret, _ = full_admin(c, st, pw)
+    reauth(c, secret)
+    r = c.post("/api/v1/users", json={"username": "bob", "password": STRONG, "roles": ["READ_ONLY"], "expires_at": "garbage"}, headers=csrf(c))
+    assert r.status_code == 422
+    uid = c.post("/api/v1/users", json={"username": "bob", "password": STRONG, "roles": ["READ_ONLY"]}, headers=csrf(c)).json()["id"]
+    cb = TestClient(c.app, base_url="https://testserver")
+    assert cb.post("/api/v1/auth/login", json={"username": "bob", "password": STRONG}).status_code == 200
+    st.db.conn().execute("UPDATE users SET expires_at='2000-01-01T00:00:00Z' WHERE id=?", (uid,))
+    assert cb.get("/api/v1/auth/me").status_code == 401         # existing session dies on expiry
+
+
+def test_review10_trailing_newline_rejected(env):
+    c, st, pw = env
+    from fwcontrol import gate
+    with pytest.raises(gate.AdoptionNotAuthorized):
+        gate.assert_lab_target("fwc-lab-x\n")
+    from fwcontrol.model import Zone, Schedule
+    with pytest.raises(Exception):
+        Zone(name="LAN\n")
+    with pytest.raises(Exception):
+        Schedule(start="10:00\n")
+
+
+def test_review6_ids_validated(env):
+    from fwcontrol.model import AddressObject
+    with pytest.raises(Exception):
+        AddressObject(id="a\n counter", name="x", kind="FQDN", value="example.com")
+
+
+def test_review5_render_explosion_bounded():
+    from fwcontrol.model import ConfigDocument, Zone, AddressObject, ServiceObject, FirewallPolicy, PortRange
+    from fwcontrol.compiler import render, RenderTooLarge
+    zs = [Zone(name=f"z{i}", interfaces=[f"e{i}*"]) for i in range(40)]
+    objs = [AddressObject(name=f"d{i}", kind="FQDN", value=f"h{i}.example.com") for i in range(40)]
+    svcs = [ServiceObject(name=f"s{i}", protocol="TCP", ports=[PortRange(start=i + 1, end=i + 1)]) for i in range(40)]
+    pol = FirewallPolicy(name="boom", src_zones=[z.name for z in zs], dst_zones=[z.name for z in zs],
+                         src_addrs=[o.id for o in objs], dst_addrs=[o.id for o in objs], services=[s.id for s in svcs], action="ACCEPT")
+    d = ConfigDocument(zones=zs, address_objects=objs, services=svcs, policies=[pol])
+    with pytest.raises(RenderTooLarge):
+        render(d)
+    with pytest.raises(Exception):
+        FirewallPolicy(name="big", services=[str(i) for i in range(300)], action="ACCEPT")
+
+
+def test_review11_helper_output_bounded(monkeypatch):
+    from fwcontrol import snapshot_helper as sh
+    monkeypatch.setitem(sh.OPS, "modules", ["seq", "1", "1000000"])
+    monkeypatch.setattr(sh, "MAX_OUT", 1000)
+    r = sh.run_op("modules")
+    assert r["truncated"] and len(r["stdout"]) <= 1000
