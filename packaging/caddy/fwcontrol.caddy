@@ -1,0 +1,25 @@
+# FIREWALL CONTROL (console read-only do firewall) - so LAN, VPN e Tailscale.
+# Nome interno resolvido pelo unbound (unbound.conf.d/fwcontrol.conf). Reverter: remover este bloco e recarregar.
+https://fwcontrol.inframais.srv.br {
+	tls internal
+	@fora not remote_ip 172.16.0.0/23 192.168.50.0/24 100.64.0.0/10
+	abort @fora
+	request_body {
+		max_size 2MB
+	}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	reverse_proxy 127.0.0.1:8744 {
+		header_up X-Real-IP {remote_host}
+		header_up -X-Forwarded-For
+	}
+	log {
+		output file /var/log/caddy/fwcontrol.log {
+			roll_size 20MiB
+			roll_keep 5
+		}
+	}
+}

@@ -2,7 +2,9 @@
 
 - Instalação (após autorização): `dpkg -i fw-control_<ver>_all.deb` → nada é iniciado; `fw-control-admin bootstrap`;
   `systemctl enable --now fw-control-snapshot-helper.socket fw-control-collector fw-control-history fw-control-api`.
-- Portas: API 127.0.0.1:8744; UI 127.0.0.1:8743 (nginx loopback, ou a própria API com `FWC_UI_DIR`).
+- Portas: API 127.0.0.1:8744 (a própria API serve a UI com `FWC_UI_DIR`; sem nginx).
+- Publicação interna: Caddy existente, site `https://fwcontrol.inframais.srv.br` (tls internal, remote_ip LAN/VPN/Tailscale)
+  → 127.0.0.1:8744; DNS interno em `/etc/unbound/unbound.conf.d/fwcontrol.conf`. Ver `docs/runbooks/publicacao-caddy.md`.
 - Usuários: crie contas nominais; o `admin` bootstrap é break-glass (não removível pela UI). Papéis só concedem níveis inferiores ao seu.
 - Four-eyes: `FWC_FOUR_EYES=1` em `/etc/fw-control/fw-control.env`.
 - Backup: `fw-control-admin backup /root/fwc-$(date +%F).db` (estado de controle). Restore → gera candidato; nunca aplica.

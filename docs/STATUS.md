@@ -22,7 +22,8 @@
 ## INSTALADO (2026-11-21, autorização do owner HS-2/HS-3)
 - Build do frontend como `fwctl-build` (npm --ignore-scripts, nice/ionice/MemoryMax): tsc 0 erros, vitest 23/23, audit 0 high
 - `fw-control` 0.1.3: usuário `fw-control`, units habilitadas (snapshot-helper.socket, collector, history, api), admin bootstrap criado
-- Acesso: `ssh -L 8743:127.0.0.1:8744 <usuario>@<firewall>` → http://127.0.0.1:8743 (sem nginx; a API serve a SPA)
+- Acesso: https://fwcontrol.inframais.srv.br (Caddy existente, tls internal, só LAN/VPN/Tailscale; autorizado pelo owner 2026-11-21)
+- Alternativa: `ssh -L 8743:127.0.0.1:8744 <usuario>@<firewall>` → http://127.0.0.1:8743 (a API serve a SPA)
 - Prova pós-instalação: única diferença = listener autorizado `127.0.0.1:8744` (POST-INSTALL-20261121T180210)
 
 ## HARD STOPS (aguardando owner)
@@ -37,8 +38,9 @@
 NOT AVAILABLE → QoS, proteção, RFC 9411, SD-WAN real, escala 1000 interfaces: `PENDING_EXTERNAL_LAB`
 
 ## PRODUCTION MUTATIONS
-Firewall/rotas/interfaces/tc/sysctl/VPN/config manifest/módulos: **0**. Listeners: +1 autorizado (127.0.0.1:8744). Ver INC-002 (processo).
+Firewall/rotas/interfaces/tc/sysctl/VPN/módulos: **0**. Config manifest: +Caddyfile (bloco fwcontrol) e +unbound fwcontrol.conf,
+autorizados pelo owner (CHG-001, 20261121T190726; reload gracioso do Caddy, registro unbound em runtime sem reload). Listeners: +1 autorizado (127.0.0.1:8744). Ver INC-002 (processo).
 Kernel modules: +5 por autoload (INC-001), inativos. Restarts não autorizados: 0.
 
 ## DECISIONS
-ClickHouse DEFERRED_BY_BUDGET · TLS = RFC 9846 (8446 obsoleta) · portas 127.0.0.1:8743/8744 · Caddy intocado.
+ClickHouse DEFERRED_BY_BUDGET · TLS = RFC 9846 (8446 obsoleta) · API 127.0.0.1:8744 · publicação via Caddy existente (bloco próprio, demais sites intocados; ver runbooks/publicacao-caddy.md).
