@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""CycloneDX 1.5 SBOM for the backend runtime (Debian packages actually installed). Output: dist/sbom-backend.cdx.json"""
+import json, os, subprocess, uuid, datetime
+PKGS = ["python3", "python3-fastapi", "python3-uvicorn", "python3-pydantic", "python3-starlette", "python3-argon2",
+        "python3-pyotp", "python3-cryptography", "python3-anyio", "python3-h11", "nftables", "iproute2", "conntrack"]
+comps = []
+for p in PKGS:
+    r = subprocess.run(["dpkg-query", "-W", "-f=${Version}\t${Architecture}", p], capture_output=True, text=True)
+    if r.returncode == 0:
+        ver, arch = r.stdout.split("\t")
+        comps.append({"type": "library" if p.startswith("python3-") else "application", "name": p, "version": ver,
+                      "purl": f"pkg:deb/ubuntu/{p}@{ver}?arch={arch}&distro=ubuntu-24.04"})
+bom = {"bomFormat": "CycloneDX", "specVersion": "1.5", "serialNumber": f"urn:uuid:{uuid.uuid4()}", "version": 1,
+       "metadata": {"timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                    "component": {"type": "application", "name": "fw-control", "version": "0.1.0"}},
+       "components": comps}
+os.makedirs("dist", exist_ok=True)
+json.dump(bom, open("dist/sbom-backend.cdx.json", "w"), indent=1)
+print(f"dist/sbom-backend.cdx.json ({len(comps)} componentes)")
