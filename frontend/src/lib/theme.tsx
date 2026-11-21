@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+
+const darkQuery = (): MediaQueryList => window.matchMedia('(prefers-color-scheme: dark)');
 import { load, save } from './storage';
 
 export type ThemeMode = 'LIGHT' | 'DARK' | 'SYSTEM';
@@ -11,7 +13,7 @@ const Ctx = createContext<ThemeCtx | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>(() => load<ThemeMode>('theme', 'SYSTEM'));
-  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  const mq = useMemo(darkQuery, []);
   const [sysDark, setSysDark] = useState(mq.matches);
   useEffect(() => {
     const h = (e: MediaQueryListEvent) => setSysDark(e.matches);

@@ -8,10 +8,10 @@ import type {
 export const cfgKey = (id: string | null) => ['config', id] as const;
 
 export const useConfigs = () => useQuery({ queryKey: ['configs'], queryFn: () => api<{ items: ConfigVersion[] }>('/configs') });
-export const useConfig = (id: string | null) =>
-  useQuery({ queryKey: cfgKey(id), queryFn: () => api<ConfigVersion>(`/configs/${id}`), enabled: !!id });
-export const useDiff = (id: string | null, against?: string | null) =>
-  useQuery({ queryKey: ['diff', id, against ?? null], queryFn: () => api<DiffResult>(`/configs/${id}/diff`, { query: { against } }), enabled: !!id });
+export const useConfig = (id: string | null, enabled = true) =>
+  useQuery({ queryKey: cfgKey(id), queryFn: () => api<ConfigVersion>(`/configs/${id}`), enabled: !!id && enabled });
+export const useDiff = (id: string | null, against?: string | null, enabled = true) =>
+  useQuery({ queryKey: ['diff', id, against ?? null], queryFn: () => api<DiffResult>(`/configs/${id}/diff`, { query: { against } }), enabled: !!id && enabled });
 export const useRisk = (id: string | null, enabled = true) =>
   useQuery({ queryKey: ['risk', id], queryFn: () => api<RiskResult>(`/configs/${id}/risk`), enabled: !!id && enabled });
 export const useRender = (id: string | null, enabled = true) =>

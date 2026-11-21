@@ -8,8 +8,8 @@ export const useResources = (enabled = true) =>
   useQuery({ queryKey: ['system', 'resources'], queryFn: () => api<Resources>('/system/resources'), refetchInterval: 10_000, enabled });
 export const useJournal = () => useQuery({ queryKey: ['obs', 'journal'], queryFn: () => api<JournalView>('/observability/journal'), refetchInterval: 15_000 });
 export const useLabStatus = (enabled = true) => useQuery({ queryKey: ['lab'], queryFn: () => api<LabStatus>('/lab/status'), staleTime: 60_000, enabled });
-export const useTimeline = (limit = 200) =>
-  useQuery({ queryKey: ['timeline', limit], queryFn: () => api<{ items: TimelineItem[] }>('/forensics/timeline', { query: { limit } }), refetchInterval: 15_000 });
+export const useTimeline = (limit = 200, enabled = true) =>
+  useQuery({ queryKey: ['timeline', limit], queryFn: () => api<{ items: TimelineItem[] }>('/forensics/timeline', { query: { limit } }), refetchInterval: 15_000, enabled });
 
 export const useRoles = () => useQuery({ queryKey: ['roles'], queryFn: () => api<Roles>('/roles'), staleTime: 300_000 });
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api<{ items: User[] }>('/users') });

@@ -9,7 +9,7 @@
 .btn.danger { background: var(--crit); color: #fff; border-color: var(--crit); }
 .btn.ghost { background: transparent; border-color: transparent; } .btn.ghost:hover:not(:disabled) { background: var(--bg-hover); }
 .btn.sm { padding: 4px 10px; font-size: var(--fs-sm); } .btn.icon { padding: 6px; width: 32px; height: 32px; justify-content: center; }
-.btn .spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+.spin { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* fields */
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -95,7 +95,7 @@ table.dt tr.clickable { cursor: pointer; }
 .gauge text { fill: var(--fg); }
 .skeleton { background: linear-gradient(90deg, var(--bg-sunken), var(--bg-hover), var(--bg-sunken)); background-size: 200% 100%; animation: shimmer 1.4s infinite; border-radius: var(--radius-md); }
 @keyframes shimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .skeleton, .btn .spin { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .skeleton, .spin { animation: none; } }
 .empty, .error-state { border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); padding: var(--space-6); text-align: center; color: var(--fg-muted); }
 .error-state { border-color: var(--crit); background: var(--crit-soft); color: var(--fg); text-align: left; }
 .error-state details { margin-top: var(--space-2); }

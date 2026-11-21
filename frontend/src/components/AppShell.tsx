@@ -1,0 +1,82 @@
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Outlet, useNavigate } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
+import { useAuth } from '../auth/AuthContext';
+import { ReauthDialog } from '../auth/ReauthDialog';
+import { ConflictDialog } from '../candidate/ConflictDialog';
+import { CommandPalette, Skeleton, type Command } from '../design-system';
+import { isIp } from '../lib/net';
+import { useReducedMotionPref } from '../lib/useReducedMotion';
+import { NAV } from '../nav';
+import { CandidateBar } from './CandidateBar';
+import { LiveProvider } from './LiveContext';
+import { ObserveBanner } from './ObserveBanner';
+import { Sidebar } from './Sidebar';
+import { TopBar } from './TopBar';
+
+export function AppShell() {
+  const nav = useNavigate();
+  const { can } = useAuth();
+  const reduced = useReducedMotionPref();
+  const [palette, setPalette] = useState(false);
+  useEffect(() => {
+    document.documentElement.dataset.motion = reduced ? 'off' : 'on';
+  }, [reduced]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPalette((p) => !p);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const commands = useMemo<Command[]>(() => {
+    const pages = NAV.flatMap((n) => [n, ...(n.children ?? [])])
+      .filter((n) => can(n.perm))
+      .map((n) => ({ id: `go:${n.path}:${n.label}`, label: `Ir para ${n.label}`, hint: n.path, keywords: n.keywords, run: () => nav(n.path) }));
+    const actions: Command[] = [
+      { id: 'a:link', label: 'Adicionar link de Internet', keywords: 'wan isp + link', run: () => nav('/rede/links?novo=1') },
+      { id: 'a:vlan', label: 'Criar VLAN', keywords: '+ vlan', run: () => nav('/rede/vlans?novo=1') },
+      { id: 'a:rule', label: 'Nova regra de firewall', keywords: '+ regra policy', run: () => nav('/firewall?novo=1') },
+      { id: 'a:sim', label: 'Simular tráfego (candidato)', keywords: 'simulador', run: () => nav('/firewall?aba=simular') },
+      { id: 'a:why', label: 'Diagnóstico: por que passou/bloqueou? (produção)', keywords: 'explicar packet path', run: () => nav('/firewall?aba=explicar') },
+      { id: 'a:sess', label: 'Ver sessões', run: () => nav('/sessoes') },
+      { id: 'a:steer', label: 'Por que usou este link?', keywords: 'sd-wan steering', run: () => nav('/sdwan?aba=explicar') },
+    ];
+    return [...actions, ...pages];
+  }, [can, nav]);
+  const dynamic = (q: string): Command[] => {
+    const m = /^(?:buscar\s+ip\s+)?(.+)$/i.exec(q);
+    const ip = m?.[1]?.trim() ?? '';
+    const out: Command[] = [];
+    if (isIp(ip)) out.push({ id: `ip:${ip}`, label: `Buscar ${ip} nas sessões`, run: () => nav(`/sessoes?q=${encodeURIComponent(ip)}`) });
+    const rule = /^(?:mostrar\s+)?regra\s+(.+)$/i.exec(q);
+    if (rule) out.push({ id: `rule:${rule[1]}`, label: `Mostrar regra “${rule[1]}”`, run: () => nav(`/firewall?q=${encodeURIComponent(rule[1])}`) });
+    return out;
+  };
+  return (
+    <MotionConfig reducedMotion={reduced ? 'always' : 'user'}>
+      <LiveProvider enabled>
+        <a className="skip-link" href="#main">Pular para o conteúdo</a>
+        <div style={{ display: 'flex', minHeight: '100vh' }}>
+          <Sidebar />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <TopBar onPalette={() => setPalette(true)} />
+            <ObserveBanner />
+            <main id="main" tabIndex={-1}>
+              <Suspense fallback={<div className="page"><Skeleton count={6} height={24} /></div>}>
+                <Outlet />
+              </Suspense>
+            </main>
+          </div>
+        </div>
+        <CandidateBar />
+        <ConflictDialog />
+        <ReauthDialog />
+        <CommandPalette commands={commands} dynamic={dynamic} open={palette} onClose={() => setPalette(false)} />
+      </LiveProvider>
+    </MotionConfig>
+  );
+}

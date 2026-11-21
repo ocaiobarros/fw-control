@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "FIREWALL CONTROL - SPA (código-fonte; build pendente de autorização do owner, HS-2)",
+  "description": "FIREWALL CONTROL - SPA (c\u00f3digo-fonte; build pendente de autoriza\u00e7\u00e3o do owner, HS-2)",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -33,6 +33,7 @@
     "@testing-library/jest-dom": "6.6.3",
     "@testing-library/react": "16.0.1",
     "@testing-library/user-event": "14.5.2",
+    "@types/node": "22.9.0",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
     "@vitejs/plugin-react": "4.3.3",

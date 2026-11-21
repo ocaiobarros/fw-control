@@ -146,6 +146,12 @@ def test_candidate_lifecycle_gate_and_audit(env):
     d = c.get(f"/api/v1/configs/{cid}/diff").json()
     assert any("Ordem" in h["text"] for h in d["human"]) and "GUEST" in " ".join(h["text"] for h in d["human"])
     assert c.get(f"/api/v1/configs/{cid}/risk").json()["risk"]["level"] in ("LOW", "MEDIUM", "HIGH", "CRITICAL")
+    tmp = c.post("/api/v1/configs", json={"name": "tmp", "from": "sample"}, headers=csrf(c)).json()["id"]
+    c.post(f"/api/v1/configs/{tmp}/items/zones", json={"name": "X1", "interfaces": ["x1"]}, headers=csrf(c))
+    assert c.get(f"/api/v1/configs/{tmp}/diff").json()["pending_changes"] == 1
+    c.post(f"/api/v1/configs/{tmp}/discard", headers=csrf(c))
+    assert c.get(f"/api/v1/configs/{tmp}/diff").json()["pending_changes"] == 0
+    assert c.post(f"/api/v1/configs/{tmp}/confirm", headers=csrf(c)).json()["code"] == "NO_PENDING_APPLY"
     # production apply is ALWAYS refused
     r = c.post(f"/api/v1/configs/{cid}/apply", json={"target": "production", "reason": "teste do gate"}, headers=csrf(c))
     assert r.status_code == 403 and r.json()["code"] == "ADOPTION_NOT_AUTHORIZED"

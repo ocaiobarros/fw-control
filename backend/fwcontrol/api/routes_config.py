@@ -317,6 +317,26 @@ def register(app, st, ready, perm, reauth):
             return {"format": "nft", "content": render(doc).text}
         return {"format": "json", "content": doc.dict()}   # model holds no secrets
 
+    @app.post("/api/v1/configs/{cid}/discard")
+    def discard(cid: str, ctx: Ctx = Depends(perm("policy.write")), if_match: Optional[str] = Header(None)):
+        """Undo all pending candidate edits (back to the base document). Never touches the host."""
+        r = row(cid)
+        if not r["base_document"]:
+            raise Problem(409, "NO_BASE", "Candidato sem documento base")
+        return save(cid, ConfigDocument.parse_raw(r["base_document"]), ctx, "config.discard", if_match=if_match)
+
+    @app.post("/api/v1/configs/{cid}/confirm")
+    def confirm(cid: str, ctx: Ctx = Depends(perm("policy.apply"))):
+        row(cid)
+        raise Problem(409, "NO_PENDING_APPLY", "Nenhuma aplicação aguardando confirmação",
+                      "commit-confirmed só existe no LAB (indisponível neste host: HS-1)")
+
+    @app.post("/api/v1/configs/{cid}/rollback")
+    def rollback(cid: str, ctx: Ctx = Depends(perm("policy.apply"))):
+        row(cid)
+        raise Problem(409, "NO_PENDING_APPLY", "Nenhuma aplicação para reverter",
+                      "o firewall de produção nunca é alterado (ADOPTION_NOT_AUTHORIZED)")
+
     # ---------------------------------------------------------------- stage / approvals / apply
     @app.post("/api/v1/configs/{cid}/stage")
     def stage(cid: str, ctx: Ctx = Depends(perm("policy.write"))):

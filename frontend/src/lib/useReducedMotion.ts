@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { load } from './storage';
 
 /** True when the OS asks for reduced motion OR the user disabled animations in Sistema → Preferências. */
 export function useReducedMotionPref(): boolean {
-  const query = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const query = useMemo(() => (typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null), []);
   const [os, setOs] = useState<boolean>(query?.matches ?? false);
   useEffect(() => {
     if (!query) return undefined;

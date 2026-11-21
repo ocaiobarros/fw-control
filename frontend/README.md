@@ -1,62 +1,38 @@
-# FIREWALL CONTROL — Frontend (SPA)
+# FIREWALL CONTROL — Frontend (React + TypeScript + Vite)
 
-SPA em React 18 + TypeScript + Vite. Interface em português do Brasil; identificadores de código em inglês.
-Fonte da verdade da API: `docs/features/API-CONTRACT.md` (API v1, base `/api/v1`).
+SPA do produto em **pt-BR**. Estado: **código-fonte apenas — nunca compilado neste host**.
 
-> **Estado do build: PENDENTE DE AUTORIZAÇÃO DO OWNER (HS-2).**
-> Este diretório contém apenas código-fonte. Nenhum `npm install`/`npm ci` foi executado neste host
-> (firewall de produção). O build só pode ocorrer **fora do host** ou, no host, como o usuário sem privilégios
-> `fwctl-build`, sempre a partir de lockfile (`package-lock.json`) — ver `docs/STATUS.md` (HARD STOPS).
+> **HS-2 (hard stop):** `npm install/ci` e o build **não** rodam no firewall de produção. Faça o build off-host (CI/LAB) ou,
+> se autorizado, como usuário sem privilégio `fwctl-build` (nice/ionice), gerando `package-lock.json` e SBOM.
+> Versões fixadas em `package.json` **devem ser confirmadas contra a documentação atual no build off-host (HS-2), §331**.
 
-## Build (quando autorizado)
-
+## Build (off-host)
 ```sh
-# off-host (recomendado) ou como usuário fwctl-build, com lockfile versionado
-npm ci            # gera node_modules a partir do package-lock.json
-npm run build     # tsc --noEmit (strict) + vite build  →  dist/
+npm ci            # gera/usa lockfile
+npm run typecheck # primeira checagem real de tipos (nunca rodou aqui)
+npm test          # vitest (componentes, schemas)
+npm run build     # -> dist/  (copiado para /usr/share/fw-control/www pelo tools/build-deb)
 ```
-
-O primeiro `npm install` (para gerar o `package-lock.json`) também deve ocorrer off-host; o lockfile resultante é
-revisado e versionado. As versões em `package.json` são fixas (sem `^`/`~`). Dependências de runtime: somente
-`react`, `react-dom`, `react-router-dom` e `@xyflow/react` (sem kits de UI nem bibliotecas de gráficos — os gráficos
-são SVG inline).
-
-`dist/` é servido como estático pelo nginx em `127.0.0.1:8743`, que encaminha `/api` para a API em
-`127.0.0.1:8744`. Desenvolvimento (`npm run dev`) escuta apenas em `127.0.0.1:5173` com proxy de `/api` para
-`http://127.0.0.1:8744`.
 
 ## Estrutura
+- `src/design-system/` tokens (CSS vars, temas LIGHT/DARK/SYSTEM), componentes base (Button, Field, MultiSelect/Combobox, Badge/StatusBadge,
+  Card/MetricCard, DataTable virtualizada, Tabs, Modal/Drawer, Tooltip/Popover, Toast, CommandPalette, Stepper, Timeline, TreeView,
+  DiffViewer/CodeViewer, Gauge, Skeleton/EmptyState/ErrorState, gráficos).
+- `src/components/` peças de produto: AppShell, Sidebar, TopBar, HealthPanel, ConnectionStatus, NotificationCenter, CandidateBar,
+  ApplyModal, ApplyProgress, ManagementPathPreview, TopologyCanvas/Node, Interface/Wan/Policy/Incident cards.
+- `src/candidate/` contexto do candidato (If-Match/409), CollectionPanel, SortableList (dnd-kit), ConflictDialog, dependências.
+- `src/features/<domínio>/` páginas pequenas por domínio. `src/api/` hooks TanStack Query (único acesso a dados). `src/schemas/` zod.
+- `src/i18n/` strings (pt-BR; estrutura pronta para outros idiomas).
 
-```
-index.html, vite.config.ts, tsconfig.json, package.json
-src/
-  main.tsx, App.tsx          entrada, rotas, guardas de autenticação/permissão
-  nav.ts                     menu (ordem fixa), submenu Rede, permissões por tela/coleção
-  format.ts                  formatação; ausência de dado = "sem dados" (nunca 0)
-  styles.css                 folha de estilo única (variáveis CSS, acessível, desktop-first)
-  api/client.ts              fetch wrapper: cookies same-origin, CSRF, problem+json → ApiError,
-                             401 → login, 403 PASSWORD_CHANGE_REQUIRED / MFA_ENROLLMENT_REQUIRED → telas,
-                             403 REAUTH_REQUIRED → modal de senha + 1 nova tentativa
-  api/types.ts               tipos do contrato + modelo canônico (backend/fwcontrol/model.py)
-  auth/                      AuthContext (/auth/me), ReauthProvider (/auth/reauth)
-  hooks/useApi.ts            GET com loading/erro/polling
-  candidate/                 versão candidata: seletor (/configs), editor genérico de coleções
-                             (CRUD, reordenação drag-and-drop), ações Validar/Renderizar/Diff/Aplicar
-  components/                ui (badges, estados, tabs, modal…), charts (SVG), observed (ruleset/NAT/rotas),
-                             TopologyGraph (React Flow), TimelineView, JournalStatusView, Layout, Banner
-  data/countryCentroids.ts   centróides aproximados (~65 países) para a visão Geo
-  pages/                     uma tela por arquivo; firewall/ (políticas, simulador, explicador de caminho);
-                             network/ (seção Rede); auth/ (login, troca de senha, MFA)
-```
+## Garantias de UX/segurança
+- Todo dado operacional mostra **OBSERVADO** ou **CANDIDATO**; banner **OBSERVE_ONLY**; badges de gate por módulo.
+- Drag-and-drop, toggles e wizards só alteram o **candidato**; reordenação mostra ordem antiga × nova.
+- Apply: modal com mudanças, impacto, risco, caminhos de gerência (web/SSH), motivo obrigatório, commit-confirmed; **BLOCK_APPLY**
+  desabilita; produção sempre desabilitada ("Aplicação ao host ainda não foi autorizada para este módulo."). Só estados reportados pelo backend.
+- Sem tokens em storage (cookie HttpOnly + CSRF). localStorage só para preferências (tema, layout, filtros).
+- Ausência de dado nunca vira 0 ("sem dados", "SEM MEDIÇÃO", INGEST_GAP). `prefers-reduced-motion` respeitado.
 
-## Princípios de interface
-
-- Banner permanente: `MODO OBSERVE_ONLY — ADOPTION_NOT_AUTHORIZED` + saúde global (`/system/health`).
-- Toda tela operacional identifica a origem: **OBSERVADO** (host real, somente leitura) ou **CANDIDATO**.
-- "Aplicar ao firewall de produção" está sempre desabilitado (`ADOPTION_NOT_AUTHORIZED`). "Aplicar no LAB" chama
-  `apply` com `target: "lab:fwc-lab-fw"` e exibe `LAB_UNAVAILABLE` de forma clara.
-- Regras OPAQUE/UNMANAGED são destacadas; detalhes de nftables (handle, hook, priority) só com "Avançado".
-- Telemetria ausente aparece como "sem dados"/GAP; métricas de links sem probes aparecem como "SEM MEDIÇÃO".
-- Sem tokens em `localStorage`. A única informação persistida no navegador é o id da versão candidata
-  selecionada, em `sessionStorage`.
-- Não existe botão "Corrigir tudo"; a conformidade é somente leitura (`production_change: NONE`).
+## Testes
+- Componentes (vitest + Testing Library): `src/**/__tests__` — **PENDING** (precisa de `npm ci` off-host).
+- E2E (Playwright): `e2e/` — **PENDING**: requer build + browser + backend de LAB. Nunca no firewall de produção.
+  Variáveis: `FWC_E2E_URL`, `FWC_E2E_USER`, `FWC_E2E_PASS`, `FWC_E2E_NEWPASS`, `FWC_E2E_TOTP_SECRET`.
