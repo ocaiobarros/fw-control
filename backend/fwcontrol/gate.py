@@ -10,6 +10,14 @@ ADOPTION_AUTHORIZED = False
 GATE_STATE = "ADOPTION_NOT_AUTHORIZED"
 PRODUCT_MODE = "OBSERVE_ONLY"
 
+GATES = {"VPN_CLIENT_LIFECYCLE": False, "FIREWALL_POLICY": False, "NAT_POLICY": False, "ROUTING": False,
+         "QOS": False, "XDP_PROTECTION": False, "SERVICES_CONTROL": False}
+
+NETWORK_GATES = {g: False for g in ("INTERFACE_MANAGEMENT", "VLAN_MANAGEMENT", "WAN_LINK_MANAGEMENT", "LAN_MANAGEMENT",
+                                     "STATIC_ROUTING", "POLICY_ROUTING", "SDWAN_FAILOVER", "SDWAN_LOAD_BALANCE", "QOS",
+                                     "BONDING", "BRIDGING", "DHCP_SERVER", "IPV6_RA_DHCPV6")}
+PROBES_TO_THIRD_PARTIES_AUTHORIZED = False   # v4 §10 hard stop: active WAN probes generate third-party traffic
+
 LAB_NETNS_RE = re.compile(r"^fwc-lab-[a-z0-9-]{1,32}$")
 
 

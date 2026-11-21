@@ -124,6 +124,15 @@ class Collector:
                          ("addresses", "addr"), ("neighbors", "neigh"), ("tc", "tc.qdisc"), ("bpf", "bpf.net")]:
             self.write(name, self._json(op, []))
         try:
+            rows = []
+            for l in ro_op("ssh.sessions").splitlines():   # only addresses: no users, keys or commands
+                f = l.split()
+                if len(f) >= 4:
+                    rows.append({"local": f[2], "peer": f[3]})
+            self.write("ssh_sessions", rows)
+        except (RuntimeError, OSError) as e:
+            self.j.append("collector.error", {"op": "ssh.sessions", "error": str(e)[:200]})
+        try:
             self.write("openvpn_status", parse_openvpn_status(ro_op("openvpn.status")))
             self.write("openvpn_index", parse_easyrsa_index(ro_op("openvpn.index")))
         except (RuntimeError, OSError) as e:

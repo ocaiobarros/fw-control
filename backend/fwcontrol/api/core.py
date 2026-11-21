@@ -1,0 +1,132 @@
+"""Shared API plumbing: problem+json (RFC 9457), auth/CSRF/RBAC dependencies, rate limiting, security headers."""
+from __future__ import annotations
+
+import hmac
+import threading
+import time
+from typing import Optional
+
+from fastapi import Depends, Request
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+
+from .. import timeutil
+from ..rbac import permissions_for
+
+SESSION_COOKIE, CSRF_COOKIE = "fwc_session", "fwc_csrf"
+REAUTH_WINDOW_S = 900
+
+
+class Problem(Exception):
+    def __init__(self, status: int, code: str, title: str, detail: str = "", extra: Optional[dict] = None):
+        self.status, self.code, self.title, self.detail, self.extra = status, code, title, detail, extra or {}
+
+
+def problem_response(p: Problem) -> JSONResponse:
+    body = {"type": f"urn:fw-control:problem:{p.code.lower()}", "title": p.title, "status": p.status,
+            "detail": p.detail, "code": p.code, **p.extra}
+    headers = {"Retry-After": str(p.extra.get("retry_after", 60))} if p.status == 429 else None
+    return JSONResponse(body, status_code=p.status, media_type="application/problem+json", headers=headers)
+
+
+class RateLimiter:
+    def __init__(self):
+        self.b, self.lock = {}, threading.Lock()
+
+    def hit(self, key: str, capacity: int, per_seconds: float) -> bool:
+        now = time.monotonic()
+        with self.lock:
+            tokens, ts = self.b.get(key, (capacity, now))
+            tokens = min(capacity, tokens + (now - ts) * capacity / per_seconds)
+            if tokens < 1:
+                self.b[key] = (tokens, now)
+                return False
+            self.b[key] = (tokens - 1, now)
+            if len(self.b) > 10000:
+                self.b.clear()
+            return True
+
+
+class SecurityHeaders(BaseHTTPMiddleware):
+    def __init__(self, app, hsts: bool = False):
+        super().__init__(app)
+        self.hsts = hsts
+
+    async def dispatch(self, request, call_next):
+        resp = await call_next(request)
+        h = resp.headers
+        h["X-Content-Type-Options"] = "nosniff"
+        h["Referrer-Policy"] = "no-referrer"
+        h["X-Frame-Options"] = "DENY"
+        h["Content-Security-Policy"] = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                                        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), usb=(), payment=()"
+        h["Cache-Control"] = "no-store"
+        if self.hsts:   # only when real HTTPS is in front (RFC 6797)
+            h["Strict-Transport-Security"] = "max-age=31536000"
+        return resp
+
+
+TRUSTED_PROXIES = {"127.0.0.1", "::1"}
+
+
+def client_ip(request: Request) -> str:
+    """Real client IP. X-Real-IP is honoured ONLY when the TCP peer is the local nginx (trusted proxy)."""
+    peer = request.client.host if request.client else "?"
+    if peer in TRUSTED_PROXIES:
+        xr = request.headers.get("x-real-ip", "").strip()
+        if xr and len(xr) <= 45 and all(ch in "0123456789abcdefABCDEF:." for ch in xr):
+            return xr
+    return peer
+
+
+class Ctx:
+    """Resolved request context."""
+
+    def __init__(self, sess, request: Request):
+        self.sess = sess
+        self.user = sess["user"]
+        self.username = self.user["username"]
+        self.roles = sess["roles"]
+        self.perms = permissions_for(self.roles)
+        self.ip = client_ip(request)
+        self.session_id = sess["session_hash"][:12]
+
+
+def make_deps(state):
+    def current(request: Request) -> Ctx:
+        token = request.cookies.get(SESSION_COOKIE)
+        sess = state.identity.resolve(token)
+        if not sess:
+            raise Problem(401, "UNAUTHENTICATED", "Sessão ausente ou expirada")
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            hdr = request.headers.get("x-csrf-token", "")
+            if not hdr or not hmac.compare_digest(hdr, sess["csrf"]):
+                raise Problem(403, "CSRF", "Token CSRF ausente ou inválido")
+        return Ctx(sess, request)
+
+    def ready(ctx: Ctx = Depends(current)) -> Ctx:
+        """Blocks everything except /auth/* until password change and (privileged) MFA enrollment are done."""
+        info = state.identity.session_info(ctx.user, ctx.sess["mfa_ok"])
+        if info["must_change_password"]:
+            raise Problem(403, "PASSWORD_CHANGE_REQUIRED", "Troca de senha obrigatória")
+        if info["mfa_enroll_required"]:
+            raise Problem(403, "MFA_ENROLLMENT_REQUIRED", "Cadastro de MFA obrigatório para este papel")
+        return ctx
+
+    def perm(*needed):
+        def dep(ctx: Ctx = Depends(ready)) -> Ctx:
+            missing = [p for p in needed if p not in ctx.perms]
+            if missing:
+                raise Problem(403, "FORBIDDEN", "Permissão insuficiente", f"requer {', '.join(missing)}")
+            return ctx
+        return dep
+
+    def reauth(ctx: Ctx) -> None:
+        r = state.db.conn().execute("SELECT created_at, reauth_at FROM sessions WHERE id_hash=?",
+                                    (ctx.sess["session_hash"],)).fetchone()
+        ref = r["reauth_at"] or r["created_at"]
+        if (timeutil.now() - timeutil.parse(ref)).total_seconds() > REAUTH_WINDOW_S:
+            raise Problem(403, "REAUTH_REQUIRED", "Confirme sua senha para esta ação", "POST /api/v1/auth/reauth")
+
+    return current, ready, perm, reauth

@@ -11,7 +11,12 @@ from typing import List, Optional
 
 import pyotp
 from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from argon2.exceptions import VerificationError, VerifyMismatchError
+
+try:  # argon2-cffi >= 21.2
+    from argon2.exceptions import InvalidHashError
+except ImportError:  # Ubuntu 24.04 ships 21.1
+    from argon2.exceptions import InvalidHash as InvalidHashError
 from cryptography.fernet import Fernet, InvalidToken
 
 from . import timeutil
@@ -221,7 +226,8 @@ class Identity:
         token = secrets.token_urlsafe(32)   # new random session id on every login (rotation)
         csrf = secrets.token_urlsafe(24)
         ts = timeutil.iso()
-        c.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?,?,0)",
+        c.execute("INSERT INTO sessions (id_hash,user_id,csrf,created_at,last_seen,expires_at,source_ip,user_agent,mfa_ok,revoked) "
+                  "VALUES (?,?,?,?,?,?,?,?,?,0)",
                   (sha256(token), u["id"], csrf, ts, ts, timeutil.later(self.abs_s), source_ip, (user_agent or "")[:200],
                    int(mfa_ok)))
         self.audit.write(username, "auth.login", "SUCCESS", source_ip=source_ip, session=sha256(token)[:12])

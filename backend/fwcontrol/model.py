@@ -387,10 +387,22 @@ class ConfigDocument(Strict):
     nat: List[NatRule] = []
     routes: List[Route] = []
     settings: Settings = Settings()
+    # NETWORK ORCHESTRATION & SD-WAN PLANE (candidate only)
+    wan_links: List["WanLink"] = []
+    link_groups: List["LinkGroup"] = []
+    vlans: List["Vlan"] = []
+    trunks: List["Trunk"] = []
+    lan_networks: List["LanNetwork"] = []
+    bonds: List["Bond"] = []
+    probe_sets: List["ProbeSet"] = []
+    quality_profiles: List["QualityProfile"] = []
+    sdwan_policies: List["SdwanPolicy"] = []
 
     @root_validator(skip_on_failure=True)
     def unique_names(cls, v):
-        for coll in ("zones", "address_objects", "address_groups", "services", "service_groups", "policies", "nat"):
+        for coll in ("zones", "address_objects", "address_groups", "services", "service_groups", "policies", "nat",
+                     "wan_links", "link_groups", "vlans", "trunks", "lan_networks", "bonds", "probe_sets",
+                     "quality_profiles", "sdwan_policies"):
             names = [x.name for x in v.get(coll, [])]
             ids = [x.id for x in v.get(coll, [])]
             dup = {n for n in names if names.count(n) > 1}
@@ -453,3 +465,14 @@ class ConfigState(str, Enum):
     LAST_KNOWN_GOOD = "LAST_KNOWN_GOOD"
     ROLLED_BACK = "ROLLED_BACK"
     FAILED = "FAILED"
+
+
+from .network import (Bond, LanNetwork, LinkGroup, ProbeSet, QualityProfile, SdwanPolicy, Trunk,  # noqa: E402
+                      Vlan, WanLink)
+
+ConfigDocument.update_forward_refs(WanLink=WanLink, LinkGroup=LinkGroup, Vlan=Vlan, Trunk=Trunk, LanNetwork=LanNetwork,
+                                   Bond=Bond, ProbeSet=ProbeSet, QualityProfile=QualityProfile, SdwanPolicy=SdwanPolicy)
+COLLECTIONS = {"zones": Zone, "address_objects": AddressObject, "address_groups": AddressGroup, "services": ServiceObject,
+               "service_groups": ServiceGroup, "policies": FirewallPolicy, "nat": NatRule, "routes": Route,
+               "wan_links": WanLink, "link_groups": LinkGroup, "vlans": Vlan, "trunks": Trunk, "lan_networks": LanNetwork,
+               "bonds": Bond, "probe_sets": ProbeSet, "quality_profiles": QualityProfile, "sdwan_policies": SdwanPolicy}

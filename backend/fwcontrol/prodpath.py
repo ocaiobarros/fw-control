@@ -107,8 +107,8 @@ def explain(rs: ImportedRuleset, net: ObservedNet, src: str, dst: str, proto: st
             out["dnat"] = f"redirect → {pkt['dst']}:{pkt['dport']}"
     d = ipaddress.ip_address(pkt["dst"])
     decision, rt, rtrace = net.route(fam, d, pkt["mark"] if pkt["mark"] is not None else None, in_iface)
-    if pkt["dst"] in net.local:
-        decision = "LOCAL"
+    if pkt["dst"] in net.local or pkt["dst"] == "255.255.255.255" or ipaddress.ip_address(pkt["dst"]).is_multicast:
+        decision = "LOCAL"  # local address, limited broadcast or multicast: delivered to the input hook
     stage("routing", {"decision": decision, "route": rt, "trace": rtrace})
     if decision in ("NO_ROUTE", "UNREACHABLE", "BLACKHOLE", "PROHIBIT"):
         out["final"] = decision

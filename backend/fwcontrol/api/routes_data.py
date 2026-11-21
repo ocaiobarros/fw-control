@@ -1,0 +1,373 @@
+"""Read-only data routes (OBSERVED), intelligence, compliance, network ownership, LAB status, VPN dry-run, live SSE."""
+from __future__ import annotations
+
+import asyncio
+import ipaddress
+import json
+import os
+import shutil
+from collections import defaultdict
+from typing import Optional
+
+from fastapi import Depends, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from .. import gate, timeutil
+from ..compliance import observations
+from ..kmod_guard import check_links
+from ..prodpath import explain
+from ..vpn import dry_run
+from .core import Ctx, Problem
+
+CATALOG_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "probe_catalog.json")
+
+
+class ExplainIn(BaseModel):
+    src: str
+    dst: str
+    proto: str = Field("TCP", regex="^(TCP|UDP|ICMP|ICMPV6)$")
+    dport: int = Field(0, ge=0, le=65535)
+    sport: int = Field(40000, ge=0, le=65535)
+    in_iface: str = Field(..., regex=r"^[A-Za-z0-9_.@-]{1,15}$")
+    icmp_type: Optional[str] = Field(None, max_length=40)
+    ct_state: str = Field("new", regex="^(new|established|related|invalid)$")
+
+
+class VpnDryIn(BaseModel):
+    action: str = Field(..., regex="^(create|revoke)$")
+    name: str = Field(..., max_length=64)
+
+
+def _age(ts):
+    try:
+        return (timeutil.now() - timeutil.parse(ts)).total_seconds()
+    except (TypeError, ValueError):
+        return None
+
+
+def health(st) -> dict:
+    o = st.observed
+    subs = {}
+
+    def sub(name, checks):
+        oks = [c["ok"] for c in checks]
+        state = "OPERATIONAL" if all(x is True for x in oks) else "CRITICAL" if any(x is False and c.get("critical") for x, c in zip(oks, checks)) else "DEGRADED"
+        subs[name] = {"state": state, "checks": checks}
+
+    nft_age = _age(o.collected_at("nft"))
+    ct = o.data("conntrack_stats") or {}
+    sysctl = o.data("sysctl") or {}
+    try:
+        ct_pct = 100 * int(ct.get("count") or 0) / int(sysctl.get("net.netfilter.nf_conntrack_max") or 0)
+    except (ValueError, ZeroDivisionError):
+        ct_pct = None
+    routes = o.data("routes4") or []
+    drift = (o.data("drift") or {}).get("state", "UNKNOWN")
+    sub("data_plane", [
+        {"name": "ruleset legível (snapshot recente)", "ok": nft_age is not None and nft_age < 300, "detail": f"idade {nft_age and round(nft_age)} s"},
+        {"name": "rota default presente", "ok": any(r.get("dst") == "default" for r in routes), "critical": True},
+        {"name": "conntrack < 90%", "ok": ct_pct is not None and ct_pct < 90, "detail": f"{ct_pct and round(ct_pct, 1)}%"},
+        {"name": "drift do ruleset", "ok": drift == "IN_SYNC", "detail": drift}])
+    integ = st.db.conn().execute("PRAGMA quick_check").fetchone()[0]
+    sub("control_plane", [{"name": "API", "ok": True}, {"name": "control.db quick_check", "ok": integ == "ok", "detail": integ}])
+    ch = o.data("collector_health") or {}
+    ch_age = _age(o.collected_at("collector_health"))
+    jp = st.journal.pressure()
+    sub("observability", [{"name": "collector progredindo", "ok": ch.get("state") == "PROGRESSING" and ch_age is not None and ch_age < 60,
+                           "detail": f"{ch.get('state', 'NOT_OBSERVED')} há {ch_age and round(ch_age)} s"},
+                          {"name": "journal", "ok": jp == "NORMAL", "detail": jp}])
+    hs = st.history.status()
+    sub("history", [{"name": "histórico curto (SQLite)", "ok": not hs["shed"], "detail": "analytics shed (reserva de disco)" if hs["shed"] else "ok"},
+                    {"name": "ClickHouse", "ok": True, "detail": "DEFERRED_BY_BUDGET"}])
+    av = st.audit.verify()
+    sub("security_plane", [{"name": "cadeia de auditoria", "ok": av["ok"], "detail": f"{av['checked']} eventos"}])
+    sub("integrations", [{"name": "webhooks/syslog", "ok": True, "detail": "OFF (default)"}])
+    order = {"OPERATIONAL": 0, "DEGRADED": 1, "CRITICAL": 2}
+    overall = max((v["state"] for v in subs.values()), key=lambda x: order[x])
+    return {"overall": overall, "subsystems": subs, "evaluated_at": timeutil.iso()}
+
+
+def register(app, st, ready, perm):
+    o = st.observed
+
+    def need(name):
+        d = o.data(name)
+        if d is None:
+            raise Problem(503, "NOT_OBSERVED", "Dado ainda não coletado", f"collector não produziu '{name}' (telemetria ausente ≠ zero)")
+        return d
+
+    @app.get("/api/v1/system/health")
+    def sys_health(ctx: Ctx = Depends(ready)):
+        return health(st)
+
+    @app.get("/api/v1/system/resources")
+    def resources(ctx: Ctx = Depends(perm("system.read"))):
+        du = shutil.disk_usage(st.settings.state_dir)
+        reserve = max(int(du.total * 0.15), 5 << 30)
+        mem = {}
+        with open("/proc/meminfo") as f:
+            for l in f:
+                k, v = l.split(":")
+                if k in ("MemTotal", "MemAvailable"):
+                    mem[k] = int(v.split()[0]) * 1024
+        shed = du.free <= reserve
+        return {"load": list(os.getloadavg()), "cpus": os.cpu_count(),
+                "mem": {"total": mem.get("MemTotal"), "available": mem.get("MemAvailable")},
+                "disk": {"total": du.total, "free": du.free, "reserve_bytes": reserve, "within_reserve": not shed},
+                "journal": st.journal.status(), "history": st.history.status(),
+                "breakers": {"geo_enrichment": "SHED" if shed else "ON", "flow_detail": "SHED" if shed else "ON",
+                             "live_streaming": "ON", "analytics": "SHED" if shed else "ON"}}
+
+    # ------------------------------------------------------------------ observed
+    @app.get("/api/v1/observed/interfaces")
+    def interfaces(ctx: Ctx = Depends(perm("network.read"))):
+        need("links")
+        return {"source": "OBSERVED", "collected_at": o.collected_at("links"), "items": o.interfaces()}
+
+    @app.get("/api/v1/observed/routes")
+    def routes(ctx: Ctx = Depends(perm("routing.read"))):
+        items = [{"family": fam, "table": r.get("table", "main"), "dst": r.get("dst"), "gateway": r.get("gateway"),
+                  "dev": r.get("dev"), "proto": r.get("protocol"), "metric": r.get("metric"), "type": r.get("type", "unicast")}
+                 for fam, name in ((4, "routes4"), (6, "routes6")) for r in (need(name) or [])
+                 if not (fam == 4 and ":" in (r.get("dst") or ""))]
+        rules = [{"family": fam, "priority": r.get("priority"),
+                  "selector": {k: r[k] for k in ("src", "fwmark", "fwmask", "iif", "oif") if k in r},
+                  "action": r.get("action", "lookup"), "table": r.get("table")}
+                 for fam, name in ((4, "rules4"), (6, "rules6")) for r in (need(name) or [])]
+        return {"source": "OBSERVED", "collected_at": o.collected_at("routes4"), "items": items, "rules": rules}
+
+    @app.get("/api/v1/observed/ruleset")
+    def ruleset(ctx: Ctx = Depends(perm("policy.read"))):
+        rs = o.ruleset()
+        if rs is None:
+            raise Problem(503, "NOT_OBSERVED", "Ruleset ainda não coletado")
+        d = rs.to_dict()
+        for t in d["tables"]:
+            t["chains"] = [{**c, "rules": [{k: v for k, v in r.items() if k not in ("raw", "conds", "statements")} for r in c["rules"]]}
+                           for c in t["chains"].values()]
+        return {"source": "OBSERVED", "collected_at": o.collected_at("nft"), **d}
+
+    @app.get("/api/v1/observed/nat")
+    def nat(ctx: Ctx = Depends(perm("nat.read"))):
+        rs = o.ruleset()
+        if rs is None:
+            raise Problem(503, "NOT_OBSERVED", "Ruleset ainda não coletado")
+        items = []
+        for t in rs.tables:
+            for c in t.chains.values():
+                for r in c.rules:
+                    if r.nat or (r.status == "OPAQUE_UNMANAGED" and c.type == "nat"):
+                        items.append({"table": t.name, "family": t.family, "chain": c.name, "hook": c.hook, "prio": c.prio,
+                                      "kind": (r.nat or {}).get("kind", "OPAQUE").upper(), "match": r.source_syntax,
+                                      "translate": {k: v for k, v in (r.nat or {}).items() if k != "kind"}, "owner": t.manager,
+                                      "status": r.status, "packets": (r.counter or {}).get("packets")})
+        return {"source": "OBSERVED", "items": items}
+
+    @app.get("/api/v1/observed/sessions")
+    def sessions(limit: int = 100, offset: int = 0, q: Optional[str] = None, protocol: Optional[str] = None,
+                 nat: Optional[bool] = None, ctx: Ctx = Depends(perm("sessions.read"))):
+        data = need("conntrack")
+        items = data
+        if protocol:
+            items = [x for x in items if x["protocol"] == protocol.lower()]
+        if nat is not None:
+            items = [x for x in items if bool(x["nat"]) == nat]
+        if q:
+            ql = q.lower()[:64]
+            items = [x for x in items if ql in " ".join(str(x.get(k) or "") for k in ("src", "dst", "sport", "dport")).lower()]
+        limit = max(1, min(limit, 500))
+        return {"source": "OBSERVED", "collected_at": o.collected_at("conntrack"), "total": len(items),
+                "items": items[offset:offset + limit], "note": "amostra do snapshot (cadência lenta, limitada); UDP não tem estado TCP"}
+
+    @app.get("/api/v1/observed/ownership")
+    def ownership(ctx: Ctx = Depends(perm("policy.read"))):
+        rs = o.ruleset()
+        summ = rs.summary() if rs else {}
+        return {"source": "OBSERVED", "classification": summ.get("ownership", "UNKNOWN"), "conflict": summ.get("conflict"),
+                "managers": summ.get("owners", []), "shared_hooks": summ.get("shared_hooks", {}),
+                "dormant": ["nftables.service (/etc/nftables.conf com flush ruleset)", "ufw.service (ENABLED=no)",
+                            "atualiza-ip-publico.sh (mooo_nat inexistente)", "link-watch-inframais.sh (não agendado)"]}
+
+    @app.get("/api/v1/observed/drift")
+    def drift(ctx: Ctx = Depends(perm("policy.read"))):
+        d = o.data("drift") or {"state": "UNKNOWN"}
+        return {"source": "OBSERVED", "collected_at": o.collected_at("drift"), **d}
+
+    @app.get("/api/v1/observed/vpn")
+    def vpn(ctx: Ctx = Depends(perm("vpn.read"))):
+        return {"source": "OBSERVED", "collected_at": o.collected_at("openvpn_status"),
+                "openvpn": {"clients": (o.data("openvpn_status") or {}).get("clients", []),
+                            "certificates": o.data("openvpn_index", [])},
+                "procedure": "mooo-vpn (easy-rsa 3, PKI /etc/openvpn/infra-pki)", "gate": "VPN_CLIENT_LIFECYCLE=NOT_AUTHORIZED"}
+
+    @app.post("/api/v1/observed/explain")
+    def explain_prod(body: ExplainIn, ctx: Ctx = Depends(perm("policy.read"))):
+        rs, net = o.ruleset(), o.net()
+        if rs is None or net is None:
+            raise Problem(503, "NOT_OBSERVED", "Snapshot indisponível")
+        try:
+            s_ip, d_ip = ipaddress.ip_address(body.src), ipaddress.ip_address(body.dst)
+        except ValueError:
+            raise Problem(422, "VALIDATION", "IP inválido")
+        if s_ip.version != d_ip.version:
+            raise Problem(422, "VALIDATION", "Origem e destino de famílias diferentes")
+        r = explain(rs, net, body.src, body.dst, body.proto, dport=body.dport, sport=body.sport, in_iface=body.in_iface,
+                    icmp_type=body.icmp_type, ct_state=body.ct_state)
+        return {"source": "OBSERVED", "kernel_touched": False, **r}
+
+    # ------------------------------------------------------------------ intelligence / topology
+    def _agg(key):
+        agg = defaultdict(lambda: {"sessions": 0, "bytes": 0})
+        for c in need("conntrack"):
+            k = key(c)
+            if k is None:
+                continue
+            agg[k]["sessions"] += 1
+            agg[k]["bytes"] += c["bytes"]
+        return [{"key": k, **v} for k, v in sorted(agg.items(), key=lambda kv: (-kv[1]["bytes"], -kv[1]["sessions"]))[:50]]
+
+    @app.get("/api/v1/intel/top")
+    def top(by: str = "src", ctx: Ctx = Depends(perm("intel.read"))):
+        f = {"src": lambda c: c["src"], "dst": lambda c: c["dst"], "dport": lambda c: f'{c["protocol"]}/{c["dport"]}' if c["dport"] else None,
+             "protocol": lambda c: c["protocol"]}.get(by)
+        if not f:
+            raise Problem(422, "VALIDATION", "by deve ser src|dst|dport|protocol")
+        return {"source": "OBSERVED", "by": by, "items": _agg(f)}
+
+    @app.get("/api/v1/intel/asn")
+    def asn(ctx: Ctx = Depends(perm("intel.read"))):
+        if not st.asn.available:
+            return {"dataset": "AUSENTE", "items": [], "note": "forneça /var/lib/fw-control/datasets/ip2asn-combined.tsv (iptoasn.com, PDDL)"}
+        agg = defaultdict(lambda: {"sessions": 0, "bytes": 0})
+        meta = {}
+        for c in need("conntrack"):
+            info = st.asn.lookup(c["dst"])
+            if info:
+                agg[info["asn"]]["sessions"] += 1
+                agg[info["asn"]]["bytes"] += c["bytes"]
+                meta[info["asn"]] = info
+        return {"dataset": "ip2asn", "items": [{"asn": a, "org": meta[a]["org"], "country": meta[a]["country"], **v}
+                                               for a, v in sorted(agg.items(), key=lambda kv: -kv[1]["bytes"])[:50]]}
+
+    @app.get("/api/v1/intel/geo")
+    def geo(ctx: Ctx = Depends(perm("intel.read"))):
+        if not st.asn.available:
+            return {"approximate": True, "dataset": "AUSENTE", "items": []}
+        agg = defaultdict(lambda: {"sessions": 0, "bytes": 0})
+        for c in need("conntrack"):
+            info = st.asn.lookup(c["dst"])
+            if info and info["country"] not in ("None", ""):
+                agg[info["country"]]["sessions"] += 1
+                agg[info["country"]]["bytes"] += c["bytes"]
+        return {"approximate": True, "dataset": "ip2asn (país do registro do ASN)", "modes_available": ["TOTAL"],
+                "items": [{"country": k, **v} for k, v in sorted(agg.items(), key=lambda kv: -kv[1]["bytes"])]}
+
+    @app.get("/api/v1/topology")
+    def topology(ctx: Ctx = Depends(perm("network.read"))):
+        ifs = o.interfaces()
+        routes4 = o.data("routes4") or []
+        wan = next((r.get("dev") for r in routes4 if r.get("dst") == "default"), None)
+        nodes = [{"id": "internet", "type": "internet", "label": "Internet", "data": {}},
+                 {"id": "fw", "type": "firewall", "label": os.uname().nodename, "data": {"mode": gate.PRODUCT_MODE}}]
+        edges = []
+        for i in ifs:
+            if i["name"] == "lo":
+                continue
+            role = "WAN" if i["name"] == wan else "VPN" if i["name"].startswith(("tun", "tailscale", "wg")) else \
+                "VLAN" if i["kind"] == "vlan" else "LAN" if i["ipv4"] else "UNUSED"
+            nid = f"if:{i['name']}"
+            health = "UP" if i["state"] in ("UP", "UNKNOWN") else "DOWN"
+            nodes.append({"id": nid, "type": "interface", "label": i["name"],
+                          "data": {"role": role, "state": i["state"], "ipv4": i["ipv4"], "health": health}})
+            e = {"bps": (i["rx_bps"] or 0) + (i["tx_bps"] or 0) if i["rx_bps"] is not None else None,
+                 "pps": (i["rx_pps"] or 0) + (i["tx_pps"] or 0) if i["rx_pps"] is not None else None,
+                 "drops": i["rx_dropped"], "health": health}
+            edges.append({"id": f"e:{i['name']}", "source": "fw", "target": nid, "data": e})
+            if role == "WAN":
+                edges.append({"id": "e:internet", "source": "internet", "target": nid, "data": e})
+        return {"source": "OBSERVED", "nodes": nodes, "edges": edges}
+
+    # ------------------------------------------------------------------ compliance / observability / forensics
+    @app.get("/api/v1/compliance/observations")
+    def comp(ctx: Ctx = Depends(perm("compliance.read"))):
+        return {"source": "OBSERVED", "auto_remediation": False, "items": observations(o)}
+
+    @app.get("/api/v1/compliance/matrix")
+    def matrix(ctx: Ctx = Depends(perm("compliance.read"))):
+        p = os.path.join(os.path.dirname(__file__), "..", "data", "standards.json")
+        try:
+            with open(p) as f:
+                return json.load(f)
+        except FileNotFoundError:
+            raise Problem(503, "NOT_AVAILABLE", "Matriz não gerada")
+
+    @app.get("/api/v1/observability/journal")
+    def journal(ctx: Ctx = Depends(perm("system.read"))):
+        return {"journal": st.journal.status(), "history": st.history.status(), "gaps": st.journal.gaps(100) + st.history.gaps(100)}
+
+    @app.get("/api/v1/forensics/timeline")
+    def timeline(limit: int = 200, ctx: Ctx = Depends(perm("audit.read"))):
+        limit = max(1, min(limit, 1000))
+        items = [{"ts": r["ts"], "kind": "audit", "source": r["actor"], "summary": f'{r["action"]} {r["target"] or ""} → {r["result"]}',
+                  "data": {"reason": r["reason"]}} for r in
+                 st.db.conn().execute("SELECT ts, actor, action, target, result, reason FROM audit ORDER BY id DESC LIMIT ?", (limit,))]
+        items += [{"ts": e["ts"], "kind": e["kind"], "source": "collector", "summary": e["kind"], "data": e["data"]} for e in st.history.events(limit)]
+        items += [{"ts": g["ts"], "kind": "INGEST_GAP", "source": g["consumer"], "summary": g["reason"], "data": {}} for g in st.journal.gaps(limit)]
+        return {"items": sorted(items, key=lambda x: x["ts"], reverse=True)[:limit]}
+
+    # ------------------------------------------------------------------ network ownership / LAB / VPN / catalog
+    @app.get("/api/v1/network/ownership")
+    def net_owner(ctx: Ctx = Depends(perm("network.read"))):
+        r4 = o.data("routes4") or []
+        protos = sorted({(r.get("protocol") or "kernel") for r in r4})
+        owners = []
+        if any(r.get("protocol") == "dhcp" for r in r4):
+            owners.append("DHCP via systemd-networkd (rota default da WAN)")
+        if any(str(r.get("table")) == "52" for r in r4):
+            owners.append("tailscaled (tabela 52 + ip rules 5210-5270)")
+        owners += ["kernel (rotas conectadas)", "openvpn (tun0, conectada)", "inframais-rede.service (IP da LAN + VLANs em runtime)"]
+        return {"source": "OBSERVED", "network_manager": "NETPLAN_NETWORKD (enp3s0, enp1s0) + CUSTOM (enp4s0, VLANs 20/30)",
+                "classification": "MULTIPLE_MANAGERS", "conflict": "NETWORK_OWNERSHIP_CONFLICT (sem adapter de escrita)",
+                "routing_owners": owners, "route_protocols": protos,
+                "dormant": ["link-watch-inframais.sh (failover dual-WAN; altera rota default e ip rule)"]}
+
+    @app.get("/api/v1/network/probe-catalog")
+    def catalog(ctx: Ctx = Depends(perm("network.read"))):
+        with open(CATALOG_PATH) as f:
+            return json.load(f)
+
+    @app.get("/api/v1/lab/status")
+    def lab_status(ctx: Ctx = Depends(perm("lab.read"))):
+        ok, missing = check_links(["veth"])
+        return {"available": False, "reason": "HS-1: módulo veth não carregado (carregar exige autorização)" if not ok else
+                "broker-write de LAB não instalado neste host", "missing_modules": missing,
+                "hard_stops": ["HS-1 veth", "HS-2 build frontend", "HS-3 usuários/instalação/serviços"],
+                "external_lab": "NOT AVAILABLE → PENDING_EXTERNAL_LAB (carga, proteção, RFC 9411, SD-WAN real)"}
+
+    @app.post("/api/v1/vpn/dry-run")
+    def vpn_dry(body: VpnDryIn, ctx: Ctx = Depends(perm("vpn.read"))):
+        try:
+            res = dry_run(body.action, body.name, o.data("openvpn_index", []) or [])
+        except ValueError as e:
+            raise Problem(422, "VALIDATION", str(e))
+        st.audit.write(ctx.username, "vpn.dry_run", "SUCCESS", target=res["cn"], after={"action": body.action, "executed": False},
+                       source_ip=ctx.ip)
+        return res
+
+    # ------------------------------------------------------------------ live (SSE, bounded aggregate)
+    @app.get("/api/v1/live")
+    async def live(request: Request, ctx: Ctx = Depends(perm("dashboard.read"))):
+        async def gen():
+            for _ in range(150):                      # ~5 min, then client reconnects (bounded)
+                if await request.is_disconnected():
+                    break
+                h = health(st)
+                payload = {"ts": timeutil.iso(), "overall": h["overall"],
+                           "subsystems": {k: v["state"] for k, v in h["subsystems"].items()},
+                           "rates": o.data("rates") or None, "conntrack": o.data("conntrack_stats") or None,
+                           "drift": (o.data("drift") or {}).get("state", "UNKNOWN"),
+                           "telemetry": "LIVE" if h["subsystems"]["observability"]["state"] == "OPERATIONAL" else "DEGRADED"}
+                yield f"event: snapshot\ndata: {json.dumps(payload, default=str)}\n\n"
+                await asyncio.sleep(2)
+        return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})

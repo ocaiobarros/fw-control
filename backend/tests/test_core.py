@@ -115,3 +115,14 @@ def test_hairpin_and_masquerade(doc):
     assert r.dnat == "10.20.0.10:443" and r.final_action == "ACCEPT" and "hairpin" in (r.snat or "")
     r = simulate(doc, Packet(src="10.10.0.5", dst="8.8.8.8", proto="TCP", dport=443, in_iface="lan0"))
     assert r.snat.startswith("masquerade (203.0.113.2")
+
+
+def test_lockout_analysis_decisions(doc):
+    from fwcontrol.changes import lockout_analysis
+    assert lockout_analysis(doc, "127.0.0.1", [])["decision"] == "OK"                 # SSH tunnel / loopback
+    assert lockout_analysis(doc, "not-an-ip", [])["decision"] == "UNVERIFIED"
+    ok = lockout_analysis(doc, None, ["10.99.0.5:51000"])                              # SSH from MGMT allowed
+    assert ok["decision"] == "OK"
+    doc.policies = [p for p in doc.policies if p.name != "mgmt-ssh"]
+    assert lockout_analysis(doc, None, ["10.99.0.5:51000"])["decision"] == "BLOCK_APPLY"
+    assert lockout_analysis(doc, "127.0.0.1", ["10.99.0.5:51000"])["decision"] == "HIGH_RISK"

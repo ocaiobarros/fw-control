@@ -54,6 +54,21 @@ MIGRATIONS = [
         last_error TEXT, next_attempt_at TEXT, created_at TEXT NOT NULL, delivered_at TEXT) STRICT;
     CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) STRICT;
     """,
+    # 4 — re-authentication window for sensitive actions
+    """
+    ALTER TABLE sessions ADD COLUMN reauth_at TEXT;
+    """,
+    # 5 — optimistic locking, drift base, change-request comments
+    """
+    ALTER TABLE config_versions ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE config_versions ADD COLUMN base_observed_sha TEXT;
+    CREATE TABLE change_comments (id INTEGER PRIMARY KEY, request_id TEXT NOT NULL REFERENCES change_requests(id) ON DELETE CASCADE,
+        author TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL) STRICT;
+    """,
+    # 6 — base document of each candidate (pending-changes diff)
+    """
+    ALTER TABLE config_versions ADD COLUMN base_document TEXT;
+    """,
 ]
 
 

@@ -40,6 +40,7 @@ OPS = {
     "openvpn.status": ["cat", "/run/openvpn-server/status-infra.log"],
     "openvpn.index": ["cat", "/etc/openvpn/infra-pki/index.txt"],
     "modules": ["cat", "/proc/modules"],
+    "ssh.sessions": ["ss", "-Htn", "state", "established", "( sport = :22 )"],
 }
 MAX_OUT = 32 << 20
 TIMEOUTS = {"conntrack.list": 30}

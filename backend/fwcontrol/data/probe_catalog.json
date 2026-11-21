@@ -1,0 +1,27 @@
+{
+  "note": "Catálogo versionado. Nenhum endpoint de SaaS está embutido: itens SaaS exigem importação de dataset oficial (integração externa não autorizada). Probes ativos estão DESLIGADOS (HARD STOP: tráfego para terceiros).",
+  "probes_authorized": false,
+  "items": [
+    {"provider": "Google", "service": "Google Public DNS", "source": "https://developers.google.com/speed/public-dns/docs/using",
+     "last_updated": "2026-11-21", "fqdns": ["dns.google"], "ips": ["8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844"],
+     "ports": [53], "protocol": "UDP/TCP", "probe_type": "DNS_QUERY/ICMP", "verification_status": "DOCUMENTED (não verificado online nesta sessão)",
+     "measures": "alcance de rede neutro; NÃO mede qualidade do Google Meet"},
+    {"provider": "Cloudflare", "service": "1.1.1.1", "source": "https://developers.cloudflare.com/1.1.1.1/ip-addresses/",
+     "last_updated": "2026-11-21", "fqdns": ["one.one.one.one"], "ips": ["1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001"],
+     "ports": [53], "protocol": "UDP/TCP", "probe_type": "DNS_QUERY/ICMP", "verification_status": "DOCUMENTED (não verificado online nesta sessão)",
+     "measures": "alcance de rede neutro"},
+    {"provider": "Quad9", "service": "Quad9 DNS", "source": "https://www.quad9.net/service/service-addresses-and-features",
+     "last_updated": "2026-11-21", "fqdns": ["dns.quad9.net"], "ips": ["9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9"],
+     "ports": [53], "protocol": "UDP/TCP", "probe_type": "DNS_QUERY/ICMP", "verification_status": "DOCUMENTED (não verificado online nesta sessão)",
+     "measures": "alcance de rede neutro"},
+    {"provider": "Microsoft", "service": "MICROSOFT_365 / Teams", "source": "Microsoft 365 IP Address and URL web service (oficial)",
+     "last_updated": null, "fqdns": [], "ips": [], "ports": [], "protocol": null, "probe_type": null,
+     "verification_status": "NOT_LOADED — requer importação do dataset oficial (integração externa não autorizada)"},
+    {"provider": "Google", "service": "GOOGLE_WORKSPACE / Meet", "source": "documentação oficial do Google Workspace",
+     "last_updated": null, "fqdns": [], "ips": [], "ports": [], "protocol": null, "probe_type": null, "verification_status": "NOT_LOADED"},
+    {"provider": "Zoom", "service": "ZOOM", "source": "documentação oficial da Zoom (network firewall/proxy settings)",
+     "last_updated": null, "fqdns": [], "ips": [], "ports": [], "protocol": null, "probe_type": null, "verification_status": "NOT_LOADED"},
+    {"provider": "Meta", "service": "META / WhatsApp", "source": "sem endpoint oficial estável para probe sintético conhecido",
+     "last_updated": null, "fqdns": [], "ips": [], "ports": [], "protocol": null, "probe_type": null, "verification_status": "NOT_PROBEABLE_DIRECTLY"}
+  ]
+}

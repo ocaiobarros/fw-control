@@ -1,0 +1,134 @@
+"""AnalyticsRepository abstraction (v4 §76) + on-box SQLite short-history implementation.
+
+ClickHouse = DEFERRED_BY_BUDGET on this appliance. Implementations must never sit in the packet path; when the
+disk reserve is threatened the writer sheds load (circuit breaker) and records an INGEST_GAP instead of failing."""
+from __future__ import annotations
+
+import bisect
+import ipaddress
+import os
+import shutil
+import sqlite3
+from typing import Dict, List, Optional
+
+from . import timeutil
+from .journal import Journal
+from .observed import is_special
+
+
+def disk_reserve_bytes(path: str) -> int:
+    total = shutil.disk_usage(path).total
+    return max(int(total * 0.15), 5 << 30)
+
+
+def disk_ok(path: str) -> bool:
+    return shutil.disk_usage(path).free > disk_reserve_bytes(path)
+
+
+class AnalyticsRepository:
+    name = "abstract"
+
+    def ingest(self, journal: Journal, consumer: str = "history") -> dict: ...
+    def interface_series(self, ifname: str, minutes: int = 60) -> List[dict]: ...
+    def gaps(self, limit: int = 50) -> List[dict]: ...
+    def status(self) -> dict: ...
+
+
+class SQLiteHistory(AnalyticsRepository):
+    name = "sqlite-short-history"
+    RETENTION_DAYS = 7
+
+    def __init__(self, path: str):
+        self.path = path
+        os.makedirs(os.path.dirname(path), mode=0o750, exist_ok=True)
+        self.c = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+        self.c.execute("PRAGMA journal_mode=WAL")
+        self.c.executescript("""
+        CREATE TABLE IF NOT EXISTS interface_sample (ts TEXT, ifname TEXT, rx_bps REAL, tx_bps REAL, rx_pps REAL,
+            tx_pps REAL, rx_drops INTEGER, tx_drops INTEGER);
+        CREATE INDEX IF NOT EXISTS is_ts ON interface_sample(ifname, ts);
+        CREATE TABLE IF NOT EXISTS conntrack_sample (ts TEXT, count INTEGER);
+        CREATE TABLE IF NOT EXISTS config_event (ts TEXT, kind TEXT, data TEXT);
+        CREATE TABLE IF NOT EXISTS ingest_gap (ts TEXT, consumer TEXT, reason TEXT);
+        """)
+        self.shed = False
+
+    def ingest(self, journal: Journal, consumer: str = "history") -> dict:
+        if not disk_ok(os.path.dirname(self.path)):
+            self.shed = True
+            self.c.execute("INSERT INTO ingest_gap VALUES (?,?,?)", (timeutil.iso(), consumer, "disk reserve: analytics shed"))
+            return {"ingested": 0, "shed": True}
+        self.shed = False
+        recs, pos = journal.read(consumer, 5000)
+        self.c.execute("BEGIN")
+        for r in recs:
+            k, d, ts = r["kind"], r["data"], r["ts"]
+            if k == "interface.sample":
+                self.c.executemany("INSERT INTO interface_sample VALUES (?,?,?,?,?,?,?,?)",
+                                   [(ts, n, v["rx_bps"], v["tx_bps"], v["rx_pps"], v["tx_pps"], v["rx_drops"], v["tx_drops"])
+                                    for n, v in d.items()])
+            elif k == "conntrack.sample":
+                self.c.execute("INSERT INTO conntrack_sample VALUES (?,?)", (ts, d.get("count")))
+            elif k in ("config.drift", "collector.error"):
+                import json
+                self.c.execute("INSERT INTO config_event VALUES (?,?,?)", (ts, k, json.dumps(d)))
+        for g in journal.gaps(1000):
+            pass
+        cutoff = timeutil.iso(timeutil.now() - __import__("datetime").timedelta(days=self.RETENTION_DAYS))
+        for t in ("interface_sample", "conntrack_sample", "config_event"):
+            self.c.execute(f"DELETE FROM {t} WHERE ts < ?", (cutoff,))
+        self.c.execute("COMMIT")
+        journal.commit(consumer, pos)
+        return {"ingested": len(recs), "shed": False}
+
+    def interface_series(self, ifname, minutes=60):
+        since = timeutil.iso(timeutil.now() - __import__("datetime").timedelta(minutes=minutes))
+        cur = self.c.execute("SELECT ts, rx_bps, tx_bps, rx_pps, tx_pps FROM interface_sample WHERE ifname=? AND ts>=? ORDER BY ts",
+                             (ifname, since))
+        return [dict(zip(("ts", "rx_bps", "tx_bps", "rx_pps", "tx_pps"), r)) for r in cur]
+
+    def events(self, limit=200):
+        import json
+        return [{"ts": r[0], "kind": r[1], "data": json.loads(r[2])} for r in
+                self.c.execute("SELECT ts, kind, data FROM config_event ORDER BY ts DESC LIMIT ?", (limit,))]
+
+    def gaps(self, limit=50):
+        return [{"ts": r[0], "consumer": r[1], "reason": r[2]} for r in
+                self.c.execute("SELECT * FROM ingest_gap ORDER BY ts DESC LIMIT ?", (limit,))]
+
+    def status(self):
+        return {"backend": self.name, "retention_days": self.RETENTION_DAYS, "shed": self.shed,
+                "clickhouse": "DEFERRED_BY_BUDGET", "path_free_bytes": shutil.disk_usage(os.path.dirname(self.path)).free,
+                "reserve_bytes": disk_reserve_bytes(os.path.dirname(self.path))}
+
+
+class AsnDataset:
+    """ip2asn-combined.tsv (iptoasn.com, PDDL): start end asn country description. Operator-provided; absent = no data."""
+
+    def __init__(self, path: str):
+        self.path, self.starts, self.rows = path, [], []
+        self.available = False
+        if os.path.exists(path):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    p = line.rstrip("\n").split("\t")
+                    if len(p) < 5 or p[2] == "0":
+                        continue
+                    try:
+                        s, e = int(ipaddress.ip_address(p[0])), int(ipaddress.ip_address(p[1]))
+                    except ValueError:
+                        continue
+                    self.rows.append((s, e, int(p[2]), p[3], p[4]))
+            self.rows.sort()
+            self.starts = [r[0] for r in self.rows]
+            self.available = bool(self.rows)
+
+    def lookup(self, ip: str) -> Optional[dict]:
+        if not self.available or is_special(ip):
+            return None
+        n = int(ipaddress.ip_address(ip))
+        i = bisect.bisect_right(self.starts, n) - 1
+        if i >= 0 and self.rows[i][0] <= n <= self.rows[i][1]:
+            s, e, asn, cc, org = self.rows[i]
+            return {"asn": asn, "country": cc, "org": org}
+        return None
