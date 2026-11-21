@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Generate the standards matrix (JSON for the API + Markdown docs) from ONE catalog + the RFC Editor status snapshot.
+usage: gen-standards   (run from repo root)"""
+import json, os, datetime
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+IDX = json.load(open(os.path.join(ROOT, "docs/compliance/rfc-status-2026-11-21.json")))
+T = "backend/tests"
+# (std, priority, family, feature, applicable, why, section, requirement, implementation, test, prod_obs, status, notes)
+C = [
+ ("RFC791", "P0", "IPV4", "Modelo/importer IPv4", "APPLICABLE", "interpretação de campos IPv4", "§3.1", "TTL/fragmentação/DF interpretados corretamente", "kernel Linux (dataplane); produto só modela", "-", "-", "OBSERVED_ONLY", "comportamento do kernel; produto não implementa pilha IP"),
+ ("RFC1122", "P0", "IPV4", "Hosts (o próprio firewall)", "APPLICABLE", "firewall é host para gerência", "§3.2.2", "ICMP de erro não deve ser filtrado indiscriminadamente", "prelúdio ICMP essencial (compiler)", f"{T}/test_core.py", "C-IPV4-01", "TESTED", "teste offline; LAB-IPV4-PMTUD pendente (HS-1)"),
+ ("RFC1812", "P0", "IPV4", "Encaminhamento IPv4", "APPLICABLE", "host roteia IPv4 (ip_forward=1)", "§4.3/§5.3", "roteador gera/encaminha ICMP de erro", "kernel; simulador modela NO_ROUTE", f"{T}/test_core.py", "C-IPV4-03", "OBSERVED_ONLY", ""),
+ ("RFC826", "P0", "IPV4", "ARP", "APPLICABLE", "LAN Ethernet", "-", "não filtrar ARP (camada 2, fora do nftables ip/inet)", "nenhuma regra ARP gerada", "-", "-", "OBSERVED_ONLY", "ebtables/arptables vazios"),
+ ("RFC792", "P0", "ICMP", "ICMPv4", "APPLICABLE", "firewall e trânsito", "-", "dest-unreachable/time-exceeded/parameter-problem preservados", "compiler: icmpv4_essentials", f"{T}/test_core.py", "C-IPV4-01", "TESTED", ""),
+ ("RFC1191", "P0", "ICMP", "PMTUD IPv4", "APPLICABLE", "MTU variável (VPN/PPPoE futuro)", "§4", "frag-needed (type 3 code 4) não pode ser bloqueado", "ICMP dest-unreachable aceito + RELATED", f"{T}/test_core.py", "C-IPV4-01", "TESTED", "LAB-IPV4-PMTUD pendente (HS-1)"),
+ ("RFC1918", "P1", "ADDRESSING", "Endereços privados", "APPLICABLE", "LAN 172.16/12, WAN 192.168/16", "§3", "reconhecer espaço privado; não bloquear sem contexto", "observed.is_special", "-", "-", "IMPLEMENTED", ""),
+ ("RFC6890", "P1", "ADDRESSING", "Special-purpose registries", "APPLICABLE", "classificação de endereços", "§2.2", "registro de endereços especiais", "observed.SPECIAL_V4/V6 (subset)", "-", "-", "IMPLEMENTED", "dataset versionado completo: pendente"),
+ ("RFC6598", "P1", "ADDRESSING", "100.64.0.0/10", "APPLICABLE", "tailnet/CGNAT", "§7", "não classificar automaticamente como spoofing", "compliance C-SAV-03; is_special", "-", "C-SAV-03", "OBSERVED_ONLY", ""),
+ ("RFC4193", "P1", "ADDRESSING", "ULA IPv6", "APPLICABLE", "fd7a:115c:a1e0::/48 (Tailscale)", "-", "reconhecer ULA", "is_special fc00::/7", "-", "-", "IMPLEMENTED", ""),
+ ("RFC9293", "P0", "TCP", "Estado TCP via conntrack", "APPLICABLE", "firewall stateful", "§3.3.2", "estados interpretados via conntrack; sem pilha própria", "conntrack (kernel); simulador ct_state", f"{T}/test_core.py", "C-FW-01", "TESTED", "obsoleta RFC 793"),
+ ("RFC768", "P0", "UDP", "UDP como fluxo", "APPLICABLE", "UDP sem estado de conexão", "-", "não exibir UDP como conexão TCP", "collector: state=None p/ UDP; flow_state", f"{T}/test_helper.py", "-", "IMPLEMENTED", ""),
+ ("RFC2979", "P0", "FIREWALL", "Comportamento de firewall", "APPLICABLE", "interoperabilidade", "§3", "não quebrar protocolos legítimos gratuitamente", "prelúdios ICMP/ICMPv6; analyzer", "-", "C-FW-03", "OBSERVED_ONLY", "bloqueios intencionais (DoT, torrent) documentados"),
+ ("RFC8200", "P0", "IPV6", "IPv6", "APPLICABLE", "IPv6 first-class", "-", "IPv6 com mesma importância", "modelo dual-stack; compiler por família", f"{T}/test_core.py", "C-IPV6-04", "TESTED", "obsoleta RFC 2460"),
+ ("RFC4443", "P0", "ICMPV6", "ICMPv6", "APPLICABLE", "IPv6", "§2.4", "mensagens de erro preservadas", "compiler icmpv6_essentials", f"{T}/test_core.py", "C-IPV6-01", "TESTED", ""),
+ ("RFC4861", "P0", "ICMPV6", "Neighbor Discovery", "APPLICABLE", "links IPv6", "§6/§7", "NS/NA/RS/RA com hoplimit 255", "compiler: ND hoplimit 255", f"{T}/test_core.py", "C-IPV6-02", "TESTED", ""),
+ ("RFC4862", "P0", "IPV6", "SLAAC", "APPLICABLE", "WAN obtém IPv6 por SLAAC", "-", "não bloquear RA/ND", "idem ND", "-", "C-IPV6-02", "OBSERVED_ONLY", ""),
+ ("RFC8201", "P0", "ICMPV6", "PMTUD IPv6", "APPLICABLE", "IPv6", "§4", "Packet Too Big nunca filtrado", "compiler + analyzer ICMPV6_ESSENTIALS_OFF", f"{T}/test_core.py", "C-IPV6-01", "TESTED", "obsoleta RFC 1981"),
+ ("RFC4890", "P0", "ICMPV6", "Filtragem ICMPv6", "APPLICABLE", "política IPv6", "§4.3/§4.4", "lista de mensagens que não devem ser descartadas", "compiler + analyzer", f"{T}/test_core.py", "C-IPV6-01", "TESTED", "Informational"),
+ ("RFC6092", "P1", "IPV6", "CPE IPv6", "CONDITIONAL", "host não roteia IPv6 (forwarding=0)", "§3", "filtragem de trânsito IPv6", "compiler forward IPv6", "-", "C-IPV6-04", "NOT_APPLICABLE", "aplicável se IPv6 forwarding for habilitado"),
+ ("RFC9099", "P1", "IPV6", "Segurança operacional IPv6", "APPLICABLE", "gerência IPv6", "§2.3", "não expor gerência via IPv6 WAN", "compliance C-IPV6-03", "-", "C-IPV6-03", "OBSERVED_ONLY", ""),
+ ("RFC6980", "P1", "IPV6", "ND e fragmentação", "CONDITIONAL", "hardening ND", "§5", "não processar ND fragmentado", "kernel", "-", "-", "NOT_IMPLEMENTED", "detecção futura"),
+ ("RFC7112", "P1", "IPV6", "Header chain", "CONDITIONAL", "hardening", "§5", "primeiro fragmento com cadeia completa", "kernel", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC7113", "P1", "IPV6", "RA-Guard", "CONDITIONAL", "switches", "-", "considerações de RA-Guard", "-", "-", "-", "NOT_APPLICABLE", "função de switch"),
+ ("RFC2827", "P0", "ANTISPOOF", "BCP 38 ingress/egress", "APPLICABLE", "LAN→WAN", "§3", "origem forjada não deve sair", "modelo antispoof (zones); compliance C-SAV-02", "-", "C-SAV-02", "OBSERVED_ONLY", "UNKNOWN na produção (marks opacas)"),
+ ("RFC3704", "P0", "ANTISPOOF", "BCP 84 RPF", "APPLICABLE", "uRPF", "§2.2/§2.4", "STRICT nunca automático em multihoming", "analyzer ANTISPOOF_STRICT_MULTIHOMED", f"{T}/test_core.py", "C-SAV-01", "TESTED", ""),
+ ("RFC8704", "P1", "ANTISPOOF", "EFP-uRPF", "CONDITIONAL", "multihoming BGP", "-", "uRPF estendido", "-", "-", "-", "NOT_APPLICABLE", "sem BGP"),
+ ("RFC4787", "P0", "NAT", "NAT UDP (BCP 127)", "APPLICABLE", "masquerade", "REQ-1..REQ-9", "mapping/filtering/timer ≥ 2 min/hairpin", "kernel NAT; compliance C-NAT-UDP-01", "-", "C-NAT-UDP-01", "OBSERVED_ONLY", "LAB-NAT-UDP pendente"),
+ ("RFC7857", "P0", "NAT", "Atualizações NAT", "APPLICABLE", "NAT", "-", "atualiza 4787/5382/5508", "idem", "-", "-", "OBSERVED_ONLY", ""),
+ ("RFC5382", "P0", "NAT", "NAT TCP (BCP 142)", "APPLICABLE", "masquerade TCP", "REQ-5", "established ≥ 2h04m", "kernel; C-NAT-TCP-01", "-", "C-NAT-TCP-01", "OBSERVED_ONLY", ""),
+ ("RFC5508", "P1", "NAT", "NAT ICMP (BCP 148)", "APPLICABLE", "erros ICMP via NAT", "REQ-3/4", "tradução de erros ICMP", "kernel RELATED", "-", "C-NAT-ICMP", "OBSERVED_ONLY", "LAB-NAT-ICMP pendente"),
+ ("RFC6888", "P2", "NAT", "CGN", "CONDITIONAL", "CGNAT não implementado", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC6146", "P2", "NAT", "NAT64", "CONDITIONAL", "não implementado", "-", "-", "-", "-", "-", "NOT_APPLICABLE", "feature separada de NAT44"),
+ ("RFC6147", "P2", "DNS", "DNS64", "CONDITIONAL", "não implementado", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC6296", "P2", "NAT", "NPTv6", "CONDITIONAL", "não implementado", "-", "-", "-", "-", "-", "NOT_APPLICABLE", "Experimental; não equivale a NAT44"),
+ ("RFC2131", "P1", "DHCP", "DHCPv4", "APPLICABLE", "dhcpd no host", "§4.1", "não bloquear DISCOVER/REQUEST", "compliance C-DHCP4-01; validate_network DHCP_CONFLICT", f"{T}/test_sdwan.py", "C-DHCP4-01", "TESTED", ""),
+ ("RFC2132", "P1", "DHCP", "Opções DHCP", "APPLICABLE", "dhcpd", "-", "opções", "-", "-", "-", "OBSERVED_ONLY", ""),
+ ("RFC9915", "P1", "DHCP", "DHCPv6", "APPLICABLE", "firewall é cliente DHCPv6 na WAN", "§7.2", "UDP 547→546 aceito", "compliance C-DHCP6-01", "-", "C-DHCP6-01", "OBSERVED_ONLY", "referência atual; obsoleta RFC 8415"),
+ ("RFC8106", "P1", "DNS", "RDNSS via RA", "APPLICABLE", "resolvectl mostra DNS fe80:: (RA)", "§5", "DNS IPv6 pode vir de RA", "-", "-", "-", "OBSERVED_ONLY", "obsoleta RFC 6106"),
+ ("RFC1034", "P1", "DNS", "DNS conceitos", "APPLICABLE", "unbound/diagnóstico", "-", "-", "-", "-", "-", "OBSERVED_ONLY", ""),
+ ("RFC1035", "P1", "DNS", "DNS protocolo", "APPLICABLE", "UDP/53", "§4.2.1", "UDP/53", "compliance C-DNS-UDP", "-", "C-DNS-UDP", "OBSERVED_ONLY", ""),
+ ("RFC6891", "P1", "DNS", "EDNS(0)", "APPLICABLE", "respostas grandes", "§6.2.5", "não filtrar por tamanho", "compliance C-DNS-EDNS", "-", "C-DNS-EDNS", "OBSERVED_ONLY", ""),
+ ("RFC7766", "P1", "DNS", "DNS sobre TCP", "APPLICABLE", "fallback TCP", "§5", "TCP/53 obrigatório", "compliance C-DNS-TCP", "-", "C-DNS-TCP", "OBSERVED_ONLY", ""),
+ ("RFC4033", "P1", "DNS", "DNSSEC", "CONDITIONAL", "unbound valida", "-", "não tratar DNSSEC grande como ataque", "nenhuma heurística de tamanho", "-", "-", "IMPLEMENTED", ""),
+ ("RFC4034", "P1", "DNS", "DNSSEC RR", "CONDITIONAL", "idem", "-", "-", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC4035", "P1", "DNS", "DNSSEC protocolo", "CONDITIONAL", "idem", "-", "-", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC7858", "P2", "DNS", "DNS over TLS", "CONDITIONAL", "produção bloqueia 853 (intencional)", "-", "sem interceptação TLS", "-", "-", "C-FW-03", "OBSERVED_ONLY", ""),
+ ("RFC8484", "P2", "DNS", "DoH", "CONDITIONAL", "diagnóstico", "-", "sem interceptação TLS", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC2474", "P0", "QOS", "DS field", "APPLICABLE", "módulo QoS", "§3", "não reescrever DSCP sem política", "sem regras DSCP", "-", "C-QOS-DS", "OBSERVED_ONLY", "módulo QoS: PENDING_EXTERNAL_LAB"),
+ ("RFC2475", "P0", "QOS", "Arquitetura DiffServ", "APPLICABLE", "módulo QoS", "-", "-", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC2597", "P1", "QOS", "AF PHB", "CONDITIONAL", "se AF for usado", "-", "-", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC3246", "P1", "QOS", "EF PHB", "CONDITIONAL", "se EF for usado", "-", "-", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC4594", "P1", "QOS", "Service classes", "CONDITIONAL", "design de classes", "-", "PROTECTED/NORMAL/CONSTRAINED não fingem ser classes RFC", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC3168", "P1", "QOS", "ECN", "APPLICABLE", "fq_codel ECN", "§6.1", "não limpar ECN sem política", "sem regras ECN", "-", "C-QOS-ECN", "OBSERVED_ONLY", ""),
+ ("RFC8311", "P1", "QOS", "ECN experimentação", "APPLICABLE", "idem", "-", "-", "-", "-", "-", "OBSERVED_ONLY", ""),
+ ("RFC4271", "P1", "ROUTING", "BGP", "CONDITIONAL", "FRR ausente", "-", "-", "-", "-", "C-RT-BGP", "NOT_APPLICABLE", ""),
+ ("RFC4760", "P1", "ROUTING", "MP-BGP", "CONDITIONAL", "FRR ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC6793", "P1", "ROUTING", "ASN 32-bit", "APPLICABLE", "objetos ASN", "-", "ASN de 32 bits", "model.AddressObject ASN ≤ 4294967295", f"{T}/test_core.py", "-", "TESTED", ""),
+ ("RFC8212", "P1", "ROUTING", "eBGP default", "CONDITIONAL", "FRR ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC7454", "P1", "ROUTING", "BCP 194", "CONDITIONAL", "FRR ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC7606", "P1", "ROUTING", "BGP UPDATE errors", "CONDITIONAL", "FRR ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC9234", "P1", "ROUTING", "BGP roles", "CONDITIONAL", "FRR ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC2328", "P1", "ROUTING", "OSPFv2", "CONDITIONAL", "FRR ausente", "-", "-", "-", "-", "C-RT-OSPF", "NOT_APPLICABLE", ""),
+ ("RFC5340", "P1", "ROUTING", "OSPFv3", "CONDITIONAL", "FRR ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC5709", "P1", "ROUTING", "OSPF auth", "CONDITIONAL", "FRR ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC7474", "P1", "ROUTING", "OSPF security", "CONDITIONAL", "FRR ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC9568", "P1", "ROUTING", "VRRPv3", "CONDITIONAL", "HA não implementado", "-", "-", "-", "-", "C-HA-VRRP", "NOT_APPLICABLE", "obsoleta RFC 5798"),
+ ("RFC5880", "P1", "ROUTING", "BFD", "CONDITIONAL", "SD-WAN: só com peer que suporte", "-", "não usar contra endpoints públicos", "probe kinds sem BFD público", "-", "C-RT-BFD", "NOT_APPLICABLE", ""),
+ ("RFC4301", "P0", "VPN", "IPsec arquitetura", "CONDITIONAL", "IPsec ausente", "-", "-", "-", "-", "C-VPN-IPSEC", "NOT_APPLICABLE", ""),
+ ("RFC4303", "P0", "VPN", "ESP", "CONDITIONAL", "IPsec ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC7296", "P0", "VPN", "IKEv2", "CONDITIONAL", "IPsec ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC3947", "P1", "VPN", "NAT-T", "CONDITIONAL", "IPsec ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC3948", "P1", "VPN", "UDP encap ESP", "CONDITIONAL", "IPsec ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC8221", "P1", "VPN", "ESP crypto", "CONDITIONAL", "IPsec ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", "atualizada pela RFC 9395"),
+ ("RFC8247", "P1", "VPN", "IKEv2 crypto", "CONDITIONAL", "IPsec ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", "atualizada pela RFC 9395"),
+ ("RFC9395", "P1", "VPN", "IKEv1 deprecação", "CONDITIONAL", "IPsec ausente", "-", "sem nova config IKEv1", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC4555", "P2", "VPN", "MOBIKE", "CONDITIONAL", "IPsec ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC7383", "P2", "VPN", "IKE fragmentation", "CONDITIONAL", "IPsec ausente", "-", "-", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("RFC9846", "P0", "API", "TLS 1.3", "APPLICABLE", "UI/API via TLS (quando houver certificado do operador)", "-", "TLS 1.3 preferencial", "nginx (pacote) – só com cert do operador", "-", "-", "NOT_IMPLEMENTED", "obsoleta RFC 8446 (jul/2026); acesso inicial por túnel SSH"),
+ ("RFC9110", "P0", "API", "Semântica HTTP", "APPLICABLE", "API v1", "-", "métodos/status coerentes", "FastAPI routes", f"{T}/test_api.py", "-", "TESTED", ""),
+ ("RFC9457", "P0", "API", "Problem Details", "APPLICABLE", "erros da API", "§3", "application/problem+json", "api/core.problem_response", f"{T}/test_api.py", "-", "TESTED", "obsoleta RFC 7807"),
+ ("RFC6585", "P1", "API", "429", "APPLICABLE", "rate limit", "§4", "429 Too Many Requests + Retry-After", "api/core RateLimiter", f"{T}/test_api.py", "-", "TESTED", ""),
+ ("RFC6265", "P0", "API", "Cookies", "APPLICABLE", "sessão", "§4.1.2", "Secure, HttpOnly, SameSite", "set_cookies", f"{T}/test_api.py", "-", "TESTED", "sem substituta publicada no índice de 2026-11-21"),
+ ("RFC6797", "P1", "API", "HSTS", "CONDITIONAL", "só com HTTPS real", "-", "não habilitar sobre HTTP", "FWC_HSTS=1 opcional", f"{T}/test_api.py", "-", "TESTED", ""),
+ ("RFC6238", "P0", "API", "TOTP", "APPLICABLE", "MFA", "§4", "TOTP 30 s, janela ±1, anti-replay", "security.Identity._check_totp", f"{T}/test_api.py", "-", "TESTED", "Informational"),
+ ("RFC9106", "P0", "API", "Argon2", "APPLICABLE", "hash de senha", "§4", "Argon2id", "argon2-cffi m=64MiB t=3 p=1", f"{T}/test_api.py", "-", "TESTED", "Informational"),
+ ("RFC5280", "P1", "VPN", "X.509", "APPLICABLE", "PKI OpenVPN (leitura)", "-", "expiração/revogação", "collector parse_easyrsa_index", f"{T}/test_helper.py", "-", "OBSERVED_ONLY", ""),
+ ("RFC3339", "P1", "LOGGING", "Timestamps", "APPLICABLE", "API/audit", "§5.6", "UTC ISO 8601", "timeutil.iso", "-", "-", "IMPLEMENTED", ""),
+ ("RFC5424", "P1", "LOGGING", "Syslog", "CONDITIONAL", "export futuro", "-", "-", "-", "-", "C-LOG-5424", "NOT_IMPLEMENTED", ""),
+ ("RFC5425", "P2", "LOGGING", "Syslog TLS", "CONDITIONAL", "export futuro", "-", "-", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC7011", "P2", "LOGGING", "IPFIX", "CONDITIONAL", "export futuro", "-", "não chamar de IPFIX sem o protocolo", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC7012", "P2", "LOGGING", "IPFIX IEs", "CONDITIONAL", "export futuro", "-", "-", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC9411", "INFO", "BENCHMARK", "Benchmark NGFW", "APPLICABLE", "qualificação de performance", "-", "metodologia moderna", "docs/compliance/BENCHMARKING.md", "-", "-", "BLOCKED", "PENDING_EXTERNAL_LAB; obsoleta RFC 3511"),
+ ("RFC8028", "P1", "SDWAN", "IPv6 multi-prefix", "CONDITIONAL", "múltiplos uplinks IPv6", "§3", "saída coerente com prefixo de origem", "validate_network IPV6_MULTIHOMING", f"{T}/test_sdwan.py", "-", "IMPLEMENTED", ""),
+ ("RFC4191", "P2", "SDWAN", "Router preferences", "CONDITIONAL", "RA na LAN (futuro)", "-", "-", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC3393", "P1", "SDWAN", "IPDV (jitter)", "APPLICABLE", "métrica de jitter", "§2", "fórmula definida", "sdwan: média |RTT_i−RTT_i−1| (IPDV ida-e-volta)", f"{T}/test_sdwan.py", "-", "TESTED", "aplicado a RTT; documentado"),
+ ("RFC5481", "P1", "SDWAN", "PDV vs IPDV", "APPLICABLE", "escolha de métrica", "-", "-", "relatamos IPDV", "-", "-", "IMPLEMENTED", "Informational"),
+ ("RFC7679", "P2", "SDWAN", "One-way delay", "CONDITIONAL", "exige relógios sincronizados", "-", "-", "usamos RTT (RFC 2681)", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC7680", "P1", "SDWAN", "Loss metric", "APPLICABLE", "perda", "-", "-", "loss_pct ida-e-volta (documentado)", f"{T}/test_sdwan.py", "-", "TESTED", ""),
+ ("RFC2681", "P1", "SDWAN", "Round-trip delay", "APPLICABLE", "latência", "-", "-", "mediana de RTT", f"{T}/test_sdwan.py", "-", "TESTED", ""),
+ ("RFC8899", "P2", "ICMP", "DPLPMTUD", "CONDITIONAL", "transportes datagrama", "-", "-", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC9000", "P2", "FIREWALL", "QUIC awareness", "CONDITIONAL", "classificação limitada", "-", "sem inspeção de conteúdo cifrado", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC9114", "P2", "FIREWALL", "HTTP/3", "CONDITIONAL", "idem", "-", "-", "-", "-", "-", "NOT_IMPLEMENTED", ""),
+ ("RFC8415", "-", "DHCP", "DHCPv6 (antiga)", "NOT_APPLICABLE", "obsoleta", "-", "-", "-", "-", "-", "OBSOLETED_REFERENCE", "usar RFC 9915"),
+ ("RFC5798", "-", "ROUTING", "VRRPv3 (antiga)", "NOT_APPLICABLE", "obsoleta", "-", "-", "-", "-", "-", "OBSOLETED_REFERENCE", "usar RFC 9568"),
+ ("RFC7807", "-", "API", "Problem Details (antiga)", "NOT_APPLICABLE", "obsoleta", "-", "-", "-", "-", "-", "OBSOLETED_REFERENCE", "usar RFC 9457"),
+ ("RFC3511", "-", "BENCHMARK", "Benchmark (antiga)", "NOT_APPLICABLE", "obsoleta", "-", "-", "-", "-", "-", "OBSOLETED_REFERENCE", "usar RFC 9411"),
+ ("RFC8446", "-", "API", "TLS 1.3 (antiga)", "NOT_APPLICABLE", "obsoleta pela RFC 9846 (jul/2026)", "-", "-", "-", "-", "-", "OBSOLETED_REFERENCE", "prompts citam 8446; RFC Editor prevalece"),
+ ("RFC6106", "-", "DNS", "RDNSS (antiga)", "NOT_APPLICABLE", "obsoleta", "-", "-", "-", "-", "-", "OBSOLETED_REFERENCE", "usar RFC 8106"),
+ ("RFC1981", "-", "ICMPV6", "PMTUD IPv6 (antiga)", "NOT_APPLICABLE", "obsoleta", "-", "-", "-", "-", "-", "OBSOLETED_REFERENCE", "usar RFC 8201"),
+]
+NON_RFC = [
+ ("OpenVPN", "P1", "VPN", "OpenVPN", "APPLICABLE", "VPN em produção", "NOT_RFC_STANDARDIZED", "documentação oficial do projeto", "observação read-only + dry-run (mooo-vpn)", f"{T}/test_api.py", "C-VPN-OVPN", "OBSERVED_ONLY", ""),
+ ("WireGuard", "P2", "VPN", "WireGuard", "CONDITIONAL", "masked no host", "NOT_RFC_STANDARDIZED", "documentação oficial", "-", "-", "-", "NOT_APPLICABLE", ""),
+ ("IEEE 802.1AX/802.3ad", "P2", "NETWORK", "LACP/bonding", "CONDITIONAL", "modelo de bond", "IEEE", "não confundir com multi-WAN", "network.Bond", "-", "-", "IMPLEMENTED", "só modelagem"),
+ ("NIST SP 800-63B", "P0", "API", "Senhas/MFA", "APPLICABLE", "IAM", "GUIDANCE", "comprimento, blocklist, sem regras de composição", "security.check_password_policy", f"{T}/test_api.py", "-", "TESTED", "blocklist local pequena"),
+ ("NIST SP 800-41r1", "P1", "FIREWALL", "Política de firewall", "APPLICABLE", "gerência", "GUIDANCE", "default deny; gerência não exposta", "compiler defaults DROP", "-", "C-IPV4-02", "OBSERVED_ONLY", ""),
+ ("NIST SP 800-92", "P1", "LOGGING", "Gestão de logs", "APPLICABLE", "logs de drop", "GUIDANCE", "rate limit de logs", "compiler limit+log", "-", "C-LOG-01", "POTENTIAL_DEVIATION", "produção: 1 regra de log sem limit"),
+ ("OWASP ASVS", "P0", "API", "Segurança web", "APPLICABLE", "UI/API", "GUIDANCE", "V2/V3/V4 (auth, sessão, acesso)", "api/*", f"{T}/test_api.py", "-", "IMPLEMENTED", "mapeamento detalhado pendente"),
+]
+
+
+def entry(t, is_rfc=True):
+    std, pr, fam, feat, app, why, sec, req, impl, test, obs, status, notes = t
+    meta = IDX.get(std, {}) if is_rfc else {}
+    return {"standard": std, "kind": "RFC" if is_rfc else ("GUIDANCE" if sec == "GUIDANCE" else sec if sec in ("IEEE", "NOT_RFC_STANDARDIZED") else "OTHER"),
+            "title": meta.get("title", feat), "rfc_status": meta.get("status"), "bcp_std": ",".join(meta.get("is_also", [])),
+            "obsoletes": meta.get("obsoletes", []), "obsoleted_by": meta.get("obsoleted_by", []), "updated_by": meta.get("updated_by", []),
+            "current_reference": meta.get("current_reference", std), "priority": pr, "family": fam, "feature": feat,
+            "applicable": app, "why": why, "section": sec, "requirement": req, "implementation": impl, "test": test,
+            "production_observation": obs, "status": status, "notes": notes}
+
+
+items = [entry(t) for t in C] + [entry(t, False) for t in NON_RFC]
+bad = [i["standard"] for i in items if i["kind"] == "RFC" and i["obsoleted_by"] and i["status"] != "OBSOLETED_REFERENCE"]
+assert not bad, f"obsolete RFC used as primary reference: {bad}"
+out = {"verified_at": "2026-11-21", "source": "https://www.rfc-editor.org/rfc-index.xml (snapshot docs/compliance/rfc-status-2026-11-21.json)",
+       "statement": "Implementa e valida os requisitos aplicáveis das RFCs/BCPs enumeradas nesta matriz. Não declara conformidade com 'todas as RFCs'.",
+       "items": items}
+os.makedirs(os.path.join(ROOT, "backend/fwcontrol/data"), exist_ok=True)
+json.dump(out, open(os.path.join(ROOT, "backend/fwcontrol/data/standards.json"), "w"), ensure_ascii=False, indent=1)
+
+def md_table(rows):
+    h = "| STANDARD | TITLE | STATUS ATUAL (RFC Editor) | BCP/STD | OBSOLETES | OBSOLETED BY | UPDATED BY | PRIORITY | FEATURE | APPLICABLE | SECTION | REQUIREMENT | IMPLEMENTATION | TEST | PRODUCTION OBS. | STATUS | NOTES |\n|" + "---|" * 17 + "\n"
+    f = lambda x: ", ".join(x) if isinstance(x, list) else (x or "-")
+    return h + "\n".join("| " + " | ".join(str(f(r[k])).replace("|", "/") for k in ("standard", "title", "rfc_status", "bcp_std", "obsoletes", "obsoleted_by", "updated_by", "priority", "feature", "applicable", "section", "requirement", "implementation", "test", "production_observation", "status", "notes")) + " |" for r in rows) + "\n"
+
+hdr = f"""# STANDARDS-MATRIX — FIREWALL CONTROL
+
+Gerado por `tools/gen-standards` em {datetime.date.today()} a partir do índice oficial do RFC Editor (snapshot versionado em
+`docs/compliance/rfc-status-2026-11-21.json`). **{out['statement']}**
+
+Status do projeto: IMPLEMENTED · TESTED (testes offline em `backend/tests`) · OBSERVED_ONLY (comportamento do kernel/produção, só observado)
+· CONDITIONAL · NOT_APPLICABLE · NOT_IMPLEMENTED · BLOCKED (ex.: PENDING_EXTERNAL_LAB) · POTENTIAL_DEVIATION · OBSOLETED_REFERENCE.
+Os testes de LAB funcional (LAB-*) estão pendentes de HS-1 (módulo `veth`). Benchmark RFC 9411: só em LAB externo.
+Nenhuma observação gera alteração na produção (`production_change: NONE`).
+
+Referências obsoletas usadas como principal: **0** (verificado por asserção no gerador).
+"""
+open(os.path.join(ROOT, "docs/compliance/STANDARDS-MATRIX.md"), "w").write(hdr + "\n" + md_table(items))
+FAMS = {"IPV4.md": ("IPV4", "ICMP", "ADDRESSING", "ANTISPOOF", "TCP", "UDP"), "IPV6.md": ("IPV6", "ICMPV6"),
+        "FIREWALL.md": ("FIREWALL",), "NAT.md": ("NAT",), "DNS-DHCP.md": ("DNS", "DHCP"), "QOS.md": ("QOS",),
+        "ROUTING.md": ("ROUTING", "SDWAN", "NETWORK"), "VPN-IPSEC.md": ("VPN",), "API-WEB.md": ("API",),
+        "LOGGING-TELEMETRY.md": ("LOGGING",), "BENCHMARKING.md": ("BENCHMARK",)}
+for fn, fams in FAMS.items():
+    rows = [i for i in items if i["family"] in fams]
+    extra = ""
+    if fn == "BENCHMARKING.md":
+        extra = ("\n## Metodologia (RFC 9411) — somente LAB externo\nNunca executar saturação no firewall de produção. Todo relatório deve informar: hardware, kernel, NIC, "
+                 "offloads, tamanho do ruleset, features ativas, tamanhos de pacote, perfil de fluxos, duração, metodologia, CPU e memória. "
+                 "Proibido declarar LINE RATE sem benchmark reproduzível. Estado: **PENDING_EXTERNAL_LAB**.\n")
+    open(os.path.join(ROOT, "docs/compliance", fn), "w").write(f"# {fn[:-3]} — recorte da STANDARDS-MATRIX\n\nFonte única: `tools/gen-standards`.\n{extra}\n" + md_table(rows))
+print(len(items), "entries;", sum(1 for i in items if i["status"] == "OBSOLETED_REFERENCE"), "obsolete references (non-primary)")

@@ -1,0 +1,2002 @@
+{
+ "RFC791": {
+  "title": "Internet Protocol",
+  "status": "INTERNET STANDARD",
+  "date": "September 1981",
+  "obsoletes": [
+   "RFC760"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC1349",
+   "RFC2474",
+   "RFC6864"
+  ],
+  "is_also": [
+   "STD5"
+  ],
+  "errata": true,
+  "current_reference": "RFC791"
+ },
+ "RFC1122": {
+  "title": "Requirements for Internet Hosts - Communication Layers",
+  "status": "INTERNET STANDARD",
+  "date": "October 1989",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC793"
+  ],
+  "updated_by": [
+   "RFC1349",
+   "RFC4379",
+   "RFC5884",
+   "RFC6093",
+   "RFC6298",
+   "RFC6633",
+   "RFC6864",
+   "RFC8029",
+   "RFC9293"
+  ],
+  "is_also": [
+   "STD3"
+  ],
+  "errata": true,
+  "current_reference": "RFC1122"
+ },
+ "RFC1812": {
+  "title": "Requirements for IP Version 4 Routers",
+  "status": "PROPOSED STANDARD",
+  "date": "June 1995",
+  "obsoletes": [
+   "RFC1009",
+   "RFC1716"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC2644",
+   "RFC6633"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC1812"
+ },
+ "RFC826": {
+  "title": "An Ethernet Address Resolution Protocol: Or Converting Network Protocol Addresses to 48.bit Ethernet Address for Transmission on Ethernet Hardware",
+  "status": "INTERNET STANDARD",
+  "date": "November 1982",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC5227",
+   "RFC5494"
+  ],
+  "is_also": [
+   "STD37"
+  ],
+  "errata": true,
+  "current_reference": "RFC826"
+ },
+ "RFC792": {
+  "title": "Internet Control Message Protocol",
+  "status": "INTERNET STANDARD",
+  "date": "September 1981",
+  "obsoletes": [
+   "RFC777"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC950",
+   "RFC4884",
+   "RFC6633",
+   "RFC6918"
+  ],
+  "is_also": [
+   "STD5"
+  ],
+  "errata": true,
+  "current_reference": "RFC792"
+ },
+ "RFC1191": {
+  "title": "Path MTU discovery",
+  "status": "DRAFT STANDARD",
+  "date": "November 1990",
+  "obsoletes": [
+   "RFC1063"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC1191"
+ },
+ "RFC1918": {
+  "title": "Address Allocation for Private Internets",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "February 1996",
+  "obsoletes": [
+   "RFC1597",
+   "RFC1627"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC6761"
+  ],
+  "is_also": [
+   "BCP5"
+  ],
+  "errata": true,
+  "current_reference": "RFC1918"
+ },
+ "RFC6890": {
+  "title": "Special-Purpose IP Address Registries",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "April 2013",
+  "obsoletes": [
+   "RFC4773",
+   "RFC5156",
+   "RFC5735",
+   "RFC5736"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC8190"
+  ],
+  "is_also": [
+   "BCP153"
+  ],
+  "errata": true,
+  "current_reference": "RFC6890"
+ },
+ "RFC9293": {
+  "title": "Transmission Control Protocol (TCP)",
+  "status": "INTERNET STANDARD",
+  "date": "August 2022",
+  "obsoletes": [
+   "RFC793",
+   "RFC879",
+   "RFC2873",
+   "RFC6093",
+   "RFC6429",
+   "RFC6528",
+   "RFC6691"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC1011",
+   "RFC1122",
+   "RFC5961"
+  ],
+  "updated_by": [],
+  "is_also": [
+   "STD7"
+  ],
+  "errata": true,
+  "current_reference": "RFC9293"
+ },
+ "RFC768": {
+  "title": "User Datagram Protocol",
+  "status": "INTERNET STANDARD",
+  "date": "August 1980",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC9868"
+  ],
+  "is_also": [
+   "STD6"
+  ],
+  "errata": false,
+  "current_reference": "RFC768"
+ },
+ "RFC8200": {
+  "title": "Internet Protocol, Version 6 (IPv6) Specification",
+  "status": "INTERNET STANDARD",
+  "date": "July 2017",
+  "obsoletes": [
+   "RFC2460"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC9673"
+  ],
+  "is_also": [
+   "STD86"
+  ],
+  "errata": true,
+  "current_reference": "RFC8200"
+ },
+ "RFC4443": {
+  "title": "Internet Control Message Protocol (ICMPv6) for the Internet Protocol Version 6 (IPv6) Specification",
+  "status": "INTERNET STANDARD",
+  "date": "March 2006",
+  "obsoletes": [
+   "RFC2463"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC2780"
+  ],
+  "updated_by": [
+   "RFC4884"
+  ],
+  "is_also": [
+   "STD89"
+  ],
+  "errata": true,
+  "current_reference": "RFC4443"
+ },
+ "RFC4861": {
+  "title": "Neighbor Discovery for IP version 6 (IPv6)",
+  "status": "DRAFT STANDARD",
+  "date": "September 2007",
+  "obsoletes": [
+   "RFC2461"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC5942",
+   "RFC6980",
+   "RFC7048",
+   "RFC7527",
+   "RFC7559",
+   "RFC8028",
+   "RFC8319",
+   "RFC8425",
+   "RFC9131",
+   "RFC9685",
+   "RFC9762",
+   "RFC9926"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC4861"
+ },
+ "RFC4862": {
+  "title": "IPv6 Stateless Address Autoconfiguration",
+  "status": "DRAFT STANDARD",
+  "date": "September 2007",
+  "obsoletes": [
+   "RFC2462"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC7527",
+   "RFC9762"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC4862"
+ },
+ "RFC8201": {
+  "title": "Path MTU Discovery for IP version 6",
+  "status": "INTERNET STANDARD",
+  "date": "July 2017",
+  "obsoletes": [
+   "RFC1981"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [
+   "STD87"
+  ],
+  "errata": false,
+  "current_reference": "RFC8201"
+ },
+ "RFC4890": {
+  "title": "Recommendations for Filtering ICMPv6 Messages in Firewalls",
+  "status": "INFORMATIONAL",
+  "date": "May 2007",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC4890"
+ },
+ "RFC6092": {
+  "title": "Recommended Simple Security Capabilities in Customer Premises Equipment (CPE) for Providing Residential IPv6 Internet Service",
+  "status": "INFORMATIONAL",
+  "date": "January 2011",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC6092"
+ },
+ "RFC9099": {
+  "title": "Operational Security Considerations for IPv6 Networks",
+  "status": "INFORMATIONAL",
+  "date": "August 2021",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC9099"
+ },
+ "RFC6980": {
+  "title": "Security Implications of IPv6 Fragmentation with IPv6 Neighbor Discovery",
+  "status": "PROPOSED STANDARD",
+  "date": "August 2013",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC3971",
+   "RFC4861"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC6980"
+ },
+ "RFC7112": {
+  "title": "Implications of Oversized IPv6 Header Chains",
+  "status": "PROPOSED STANDARD",
+  "date": "January 2014",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC2460"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC7112"
+ },
+ "RFC7113": {
+  "title": "Implementation Advice for IPv6 Router Advertisement Guard (RA-Guard)",
+  "status": "INFORMATIONAL",
+  "date": "February 2014",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC6105"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC7113"
+ },
+ "RFC2131": {
+  "title": "Dynamic Host Configuration Protocol",
+  "status": "DRAFT STANDARD",
+  "date": "March 1997",
+  "obsoletes": [
+   "RFC1541"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC3396",
+   "RFC4361",
+   "RFC5494",
+   "RFC6842"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC2131"
+ },
+ "RFC2132": {
+  "title": "DHCP Options and BOOTP Vendor Extensions",
+  "status": "DRAFT STANDARD",
+  "date": "March 1997",
+  "obsoletes": [
+   "RFC1533"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC3442",
+   "RFC3942",
+   "RFC4361",
+   "RFC4833",
+   "RFC5494"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC2132"
+ },
+ "RFC9915": {
+  "title": "Dynamic Host Configuration Protocol for IPv6 (DHCPv6)",
+  "status": "INTERNET STANDARD",
+  "date": "January 2026",
+  "obsoletes": [
+   "RFC8415"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [
+   "STD102"
+  ],
+  "errata": true,
+  "current_reference": "RFC9915"
+ },
+ "RFC8415": {
+  "title": "Dynamic Host Configuration Protocol for IPv6 (DHCPv6)",
+  "status": "PROPOSED STANDARD",
+  "date": "November 2018",
+  "obsoletes": [
+   "RFC3315",
+   "RFC3633",
+   "RFC3736",
+   "RFC4242",
+   "RFC7083",
+   "RFC7283",
+   "RFC7550"
+  ],
+  "obsoleted_by": [
+   "RFC9915"
+  ],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC9915"
+ },
+ "RFC8106": {
+  "title": "IPv6 Router Advertisement Options for DNS Configuration",
+  "status": "PROPOSED STANDARD",
+  "date": "March 2017",
+  "obsoletes": [
+   "RFC6106"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC8106"
+ },
+ "RFC1034": {
+  "title": "Domain names - concepts and facilities",
+  "status": "INTERNET STANDARD",
+  "date": "November 1987",
+  "obsoletes": [
+   "RFC882",
+   "RFC883",
+   "RFC973"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC1101",
+   "RFC1183",
+   "RFC1348",
+   "RFC1876",
+   "RFC1982",
+   "RFC2065",
+   "RFC2181",
+   "RFC2308",
+   "RFC2535",
+   "RFC4033",
+   "RFC4034",
+   "RFC4035",
+   "RFC4343",
+   "RFC4592",
+   "RFC5936",
+   "RFC8020",
+   "RFC8482",
+   "RFC8767",
+   "RFC9471"
+  ],
+  "is_also": [
+   "STD13"
+  ],
+  "errata": true,
+  "current_reference": "RFC1034"
+ },
+ "RFC1035": {
+  "title": "Domain names - implementation and specification",
+  "status": "INTERNET STANDARD",
+  "date": "November 1987",
+  "obsoletes": [
+   "RFC882",
+   "RFC883",
+   "RFC973"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC1101",
+   "RFC1183",
+   "RFC1348",
+   "RFC1876",
+   "RFC1982",
+   "RFC1995",
+   "RFC1996",
+   "RFC2065",
+   "RFC2136",
+   "RFC2137",
+   "RFC2181",
+   "RFC2308",
+   "RFC2535",
+   "RFC2673",
+   "RFC2845",
+   "RFC3425",
+   "RFC3658",
+   "RFC4033",
+   "RFC4034",
+   "RFC4035",
+   "RFC4343",
+   "RFC5936",
+   "RFC5966",
+   "RFC6604",
+   "RFC7766",
+   "RFC8482",
+   "RFC8490",
+   "RFC8767",
+   "RFC9619"
+  ],
+  "is_also": [
+   "STD13"
+  ],
+  "errata": true,
+  "current_reference": "RFC1035"
+ },
+ "RFC6891": {
+  "title": "Extension Mechanisms for DNS (EDNS(0))",
+  "status": "INTERNET STANDARD",
+  "date": "April 2013",
+  "obsoletes": [
+   "RFC2671",
+   "RFC2673"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [
+   "STD75"
+  ],
+  "errata": true,
+  "current_reference": "RFC6891"
+ },
+ "RFC7766": {
+  "title": "DNS Transport over TCP - Implementation Requirements",
+  "status": "PROPOSED STANDARD",
+  "date": "March 2016",
+  "obsoletes": [
+   "RFC5966"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC1035",
+   "RFC1123"
+  ],
+  "updated_by": [
+   "RFC8490",
+   "RFC9103"
+  ],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC7766"
+ },
+ "RFC4033": {
+  "title": "DNS Security Introduction and Requirements",
+  "status": "PROPOSED STANDARD",
+  "date": "March 2005",
+  "obsoletes": [
+   "RFC2535",
+   "RFC3008",
+   "RFC3090",
+   "RFC3445",
+   "RFC3655",
+   "RFC3658",
+   "RFC3755",
+   "RFC3757",
+   "RFC3845"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC1034",
+   "RFC1035",
+   "RFC2136",
+   "RFC2181",
+   "RFC2308",
+   "RFC3225",
+   "RFC3226",
+   "RFC3597"
+  ],
+  "updated_by": [
+   "RFC6014",
+   "RFC6840"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC4033"
+ },
+ "RFC4034": {
+  "title": "Resource Records for the DNS Security Extensions",
+  "status": "PROPOSED STANDARD",
+  "date": "March 2005",
+  "obsoletes": [
+   "RFC2535",
+   "RFC3008",
+   "RFC3090",
+   "RFC3445",
+   "RFC3655",
+   "RFC3658",
+   "RFC3755",
+   "RFC3757",
+   "RFC3845"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC1034",
+   "RFC1035",
+   "RFC2136",
+   "RFC2181",
+   "RFC2308",
+   "RFC3225",
+   "RFC3226",
+   "RFC3597"
+  ],
+  "updated_by": [
+   "RFC4470",
+   "RFC6014",
+   "RFC6840",
+   "RFC6944",
+   "RFC9077",
+   "RFC9824",
+   "RFC9905"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC4034"
+ },
+ "RFC4035": {
+  "title": "Protocol Modifications for the DNS Security Extensions",
+  "status": "PROPOSED STANDARD",
+  "date": "March 2005",
+  "obsoletes": [
+   "RFC2535",
+   "RFC3008",
+   "RFC3090",
+   "RFC3445",
+   "RFC3655",
+   "RFC3658",
+   "RFC3755",
+   "RFC3757",
+   "RFC3845"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC1034",
+   "RFC1035",
+   "RFC2136",
+   "RFC2181",
+   "RFC2308",
+   "RFC3225",
+   "RFC3226",
+   "RFC3597"
+  ],
+  "updated_by": [
+   "RFC4470",
+   "RFC6014",
+   "RFC6840",
+   "RFC8198",
+   "RFC9077",
+   "RFC9520",
+   "RFC9824"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC4035"
+ },
+ "RFC2979": {
+  "title": "Behavior of and Requirements for Internet Firewalls",
+  "status": "INFORMATIONAL",
+  "date": "October 2000",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC2979"
+ },
+ "RFC2827": {
+  "title": "Network Ingress Filtering: Defeating Denial of Service Attacks which employ IP Source Address Spoofing",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "May 2000",
+  "obsoletes": [
+   "RFC2267"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC3704"
+  ],
+  "is_also": [
+   "BCP38"
+  ],
+  "errata": true,
+  "current_reference": "RFC2827"
+ },
+ "RFC3704": {
+  "title": "Ingress Filtering for Multihomed Networks",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "March 2004",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC2827"
+  ],
+  "updated_by": [
+   "RFC8704"
+  ],
+  "is_also": [
+   "BCP84"
+  ],
+  "errata": false,
+  "current_reference": "RFC3704"
+ },
+ "RFC8704": {
+  "title": "Enhanced Feasible-Path Unicast Reverse Path Forwarding",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "February 2020",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC3704"
+  ],
+  "updated_by": [],
+  "is_also": [
+   "BCP84"
+  ],
+  "errata": false,
+  "current_reference": "RFC8704"
+ },
+ "RFC4193": {
+  "title": "Unique Local IPv6 Unicast Addresses",
+  "status": "PROPOSED STANDARD",
+  "date": "October 2005",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC4193"
+ },
+ "RFC6598": {
+  "title": "IANA-Reserved IPv4 Prefix for Shared Address Space",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "April 2012",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC5735"
+  ],
+  "updated_by": [],
+  "is_also": [
+   "BCP153"
+  ],
+  "errata": false,
+  "current_reference": "RFC6598"
+ },
+ "RFC4787": {
+  "title": "Network Address Translation (NAT) Behavioral Requirements for Unicast UDP",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "January 2007",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC6888",
+   "RFC7857"
+  ],
+  "is_also": [
+   "BCP127"
+  ],
+  "errata": false,
+  "current_reference": "RFC4787"
+ },
+ "RFC7857": {
+  "title": "Updates to Network Address Translation (NAT) Behavioral Requirements",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "April 2016",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC4787",
+   "RFC5382",
+   "RFC5508"
+  ],
+  "updated_by": [],
+  "is_also": [
+   "BCP127"
+  ],
+  "errata": true,
+  "current_reference": "RFC7857"
+ },
+ "RFC5382": {
+  "title": "NAT Behavioral Requirements for TCP",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "October 2008",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC7857"
+  ],
+  "is_also": [
+   "BCP142"
+  ],
+  "errata": false,
+  "current_reference": "RFC5382"
+ },
+ "RFC5508": {
+  "title": "NAT Behavioral Requirements for ICMP",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "April 2009",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC7857"
+  ],
+  "is_also": [
+   "BCP148"
+  ],
+  "errata": false,
+  "current_reference": "RFC5508"
+ },
+ "RFC6888": {
+  "title": "Common Requirements for Carrier-Grade NATs (CGNs)",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "April 2013",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC4787"
+  ],
+  "updated_by": [],
+  "is_also": [
+   "BCP127"
+  ],
+  "errata": false,
+  "current_reference": "RFC6888"
+ },
+ "RFC6146": {
+  "title": "Stateful NAT64: Network Address and Protocol Translation from IPv6 Clients to IPv4 Servers",
+  "status": "PROPOSED STANDARD",
+  "date": "April 2011",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC6146"
+ },
+ "RFC6147": {
+  "title": "DNS64: DNS Extensions for Network Address Translation from IPv6 Clients to IPv4 Servers",
+  "status": "PROPOSED STANDARD",
+  "date": "April 2011",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC6147"
+ },
+ "RFC6296": {
+  "title": "IPv6-to-IPv6 Network Prefix Translation",
+  "status": "EXPERIMENTAL",
+  "date": "June 2011",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC6296"
+ },
+ "RFC2474": {
+  "title": "Definition of the Differentiated Services Field (DS Field) in the IPv4 and IPv6 Headers",
+  "status": "PROPOSED STANDARD",
+  "date": "December 1998",
+  "obsoletes": [
+   "RFC1349",
+   "RFC1455"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC791"
+  ],
+  "updated_by": [
+   "RFC3168",
+   "RFC3260",
+   "RFC8436"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC2474"
+ },
+ "RFC2475": {
+  "title": "An Architecture for Differentiated Services",
+  "status": "INFORMATIONAL",
+  "date": "December 1998",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC3260"
+  ],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC2475"
+ },
+ "RFC2597": {
+  "title": "Assured Forwarding PHB Group",
+  "status": "PROPOSED STANDARD",
+  "date": "June 1999",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC3260"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC2597"
+ },
+ "RFC3246": {
+  "title": "An Expedited Forwarding PHB (Per-Hop Behavior)",
+  "status": "PROPOSED STANDARD",
+  "date": "March 2002",
+  "obsoletes": [
+   "RFC2598"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC3246"
+ },
+ "RFC4594": {
+  "title": "Configuration Guidelines for DiffServ Service Classes",
+  "status": "INFORMATIONAL",
+  "date": "August 2006",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC5865",
+   "RFC8622"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC4594"
+ },
+ "RFC3168": {
+  "title": "The Addition of Explicit Congestion Notification (ECN) to IP",
+  "status": "PROPOSED STANDARD",
+  "date": "September 2001",
+  "obsoletes": [
+   "RFC2481"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC793",
+   "RFC2003",
+   "RFC2401",
+   "RFC2474"
+  ],
+  "updated_by": [
+   "RFC4301",
+   "RFC6040",
+   "RFC8311",
+   "RFC9768"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC3168"
+ },
+ "RFC8311": {
+  "title": "Relaxing Restrictions on Explicit Congestion Notification (ECN) Experimentation",
+  "status": "PROPOSED STANDARD",
+  "date": "January 2018",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC3168",
+   "RFC4341",
+   "RFC4342",
+   "RFC5622",
+   "RFC6679"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC8311"
+ },
+ "RFC4271": {
+  "title": "A Border Gateway Protocol 4 (BGP-4)",
+  "status": "DRAFT STANDARD",
+  "date": "January 2006",
+  "obsoletes": [
+   "RFC1771"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC4724",
+   "RFC6286",
+   "RFC6608",
+   "RFC6793",
+   "RFC7606",
+   "RFC7607",
+   "RFC7705",
+   "RFC8212",
+   "RFC8654",
+   "RFC9072",
+   "RFC9687",
+   "RFC9774"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC4271"
+ },
+ "RFC4760": {
+  "title": "Multiprotocol Extensions for BGP-4",
+  "status": "DRAFT STANDARD",
+  "date": "January 2007",
+  "obsoletes": [
+   "RFC2858"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC7606"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC4760"
+ },
+ "RFC6793": {
+  "title": "BGP Support for Four-Octet Autonomous System (AS) Number Space",
+  "status": "PROPOSED STANDARD",
+  "date": "December 2012",
+  "obsoletes": [
+   "RFC4893"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC4271"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC6793"
+ },
+ "RFC8212": {
+  "title": "Default External BGP (EBGP) Route Propagation Behavior without Policies",
+  "status": "PROPOSED STANDARD",
+  "date": "July 2017",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC4271"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC8212"
+ },
+ "RFC7454": {
+  "title": "BGP Operations and Security",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "February 2015",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [
+   "BCP194"
+  ],
+  "errata": false,
+  "current_reference": "RFC7454"
+ },
+ "RFC7606": {
+  "title": "Revised Error Handling for BGP UPDATE Messages",
+  "status": "PROPOSED STANDARD",
+  "date": "August 2015",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC1997",
+   "RFC4271",
+   "RFC4360",
+   "RFC4456",
+   "RFC4760",
+   "RFC5543",
+   "RFC5701",
+   "RFC6368"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC7606"
+ },
+ "RFC9234": {
+  "title": "Route Leak Prevention and Detection Using Roles in UPDATE and OPEN Messages",
+  "status": "PROPOSED STANDARD",
+  "date": "May 2022",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC9234"
+ },
+ "RFC2328": {
+  "title": "OSPF Version 2",
+  "status": "INTERNET STANDARD",
+  "date": "April 1998",
+  "obsoletes": [
+   "RFC2178"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC5709",
+   "RFC6549",
+   "RFC6845",
+   "RFC6860",
+   "RFC7474",
+   "RFC8042",
+   "RFC9355",
+   "RFC9454"
+  ],
+  "is_also": [
+   "STD54"
+  ],
+  "errata": true,
+  "current_reference": "RFC2328"
+ },
+ "RFC5340": {
+  "title": "OSPF for IPv6",
+  "status": "PROPOSED STANDARD",
+  "date": "July 2008",
+  "obsoletes": [
+   "RFC2740"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC6845",
+   "RFC6860",
+   "RFC7503",
+   "RFC8362",
+   "RFC9454"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC5340"
+ },
+ "RFC5709": {
+  "title": "OSPFv2 HMAC-SHA Cryptographic Authentication",
+  "status": "PROPOSED STANDARD",
+  "date": "October 2009",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC2328"
+  ],
+  "updated_by": [
+   "RFC7474"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC5709"
+ },
+ "RFC7474": {
+  "title": "Security Extension for OSPFv2 When Using Manual Key Management",
+  "status": "PROPOSED STANDARD",
+  "date": "April 2015",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC2328",
+   "RFC5709"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC7474"
+ },
+ "RFC9568": {
+  "title": "Virtual Router Redundancy Protocol (VRRP) Version 3 for IPv4 and IPv6",
+  "status": "PROPOSED STANDARD",
+  "date": "April 2024",
+  "obsoletes": [
+   "RFC5798"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC9568"
+ },
+ "RFC5798": {
+  "title": "Virtual Router Redundancy Protocol (VRRP) Version 3 for IPv4 and IPv6",
+  "status": "PROPOSED STANDARD",
+  "date": "March 2010",
+  "obsoletes": [
+   "RFC3768"
+  ],
+  "obsoleted_by": [
+   "RFC9568"
+  ],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC9568"
+ },
+ "RFC5880": {
+  "title": "Bidirectional Forwarding Detection (BFD)",
+  "status": "PROPOSED STANDARD",
+  "date": "June 2010",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC7419",
+   "RFC7880",
+   "RFC8562",
+   "RFC9747"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC5880"
+ },
+ "RFC4301": {
+  "title": "Security Architecture for the Internet Protocol",
+  "status": "PROPOSED STANDARD",
+  "date": "December 2005",
+  "obsoletes": [
+   "RFC2401"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC3168"
+  ],
+  "updated_by": [
+   "RFC6040",
+   "RFC7619"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC4301"
+ },
+ "RFC4303": {
+  "title": "IP Encapsulating Security Payload (ESP)",
+  "status": "PROPOSED STANDARD",
+  "date": "December 2005",
+  "obsoletes": [
+   "RFC2406"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC4303"
+ },
+ "RFC7296": {
+  "title": "Internet Key Exchange Protocol Version 2 (IKEv2)",
+  "status": "INTERNET STANDARD",
+  "date": "October 2014",
+  "obsoletes": [
+   "RFC5996"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC7427",
+   "RFC7670",
+   "RFC8247",
+   "RFC8983",
+   "RFC9370",
+   "RFC9827"
+  ],
+  "is_also": [
+   "STD79"
+  ],
+  "errata": true,
+  "current_reference": "RFC7296"
+ },
+ "RFC3947": {
+  "title": "Negotiation of NAT-Traversal in the IKE",
+  "status": "PROPOSED STANDARD",
+  "date": "January 2005",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC3947"
+ },
+ "RFC3948": {
+  "title": "UDP Encapsulation of IPsec ESP Packets",
+  "status": "PROPOSED STANDARD",
+  "date": "January 2005",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC3948"
+ },
+ "RFC8221": {
+  "title": "Cryptographic Algorithm Implementation Requirements and Usage Guidance for Encapsulating Security Payload (ESP) and Authentication Header (AH)",
+  "status": "PROPOSED STANDARD",
+  "date": "October 2017",
+  "obsoletes": [
+   "RFC7321"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC9395"
+  ],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC8221"
+ },
+ "RFC8247": {
+  "title": "Algorithm Implementation Requirements and Usage Guidance for the Internet Key Exchange Protocol Version 2 (IKEv2)",
+  "status": "PROPOSED STANDARD",
+  "date": "September 2017",
+  "obsoletes": [
+   "RFC4307"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC7296"
+  ],
+  "updated_by": [
+   "RFC9395"
+  ],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC8247"
+ },
+ "RFC9395": {
+  "title": "Deprecation of the Internet Key Exchange Version 1 (IKEv1) Protocol and Obsoleted Algorithms",
+  "status": "PROPOSED STANDARD",
+  "date": "April 2023",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC8221",
+   "RFC8247"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC9395"
+ },
+ "RFC4555": {
+  "title": "IKEv2 Mobility and Multihoming Protocol (MOBIKE)",
+  "status": "PROPOSED STANDARD",
+  "date": "June 2006",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC4555"
+ },
+ "RFC7383": {
+  "title": "Internet Key Exchange Protocol Version 2 (IKEv2) Message Fragmentation",
+  "status": "PROPOSED STANDARD",
+  "date": "November 2014",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC7383"
+ },
+ "RFC8446": {
+  "title": "The Transport Layer Security (TLS) Protocol Version 1.3",
+  "status": "PROPOSED STANDARD",
+  "date": "August 2018",
+  "obsoletes": [
+   "RFC5077",
+   "RFC5246",
+   "RFC6961"
+  ],
+  "obsoleted_by": [
+   "RFC9846"
+  ],
+  "updates": [
+   "RFC5705",
+   "RFC6066"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC9846"
+ },
+ "RFC9846": {
+  "title": "The Transport Layer Security (TLS) Protocol Version 1.3",
+  "status": "PROPOSED STANDARD",
+  "date": "July 2026",
+  "obsoletes": [
+   "RFC5077",
+   "RFC5246",
+   "RFC6961",
+   "RFC7627",
+   "RFC8422",
+   "RFC8446"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC5705",
+   "RFC6066"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC9846"
+ },
+ "RFC9110": {
+  "title": "HTTP Semantics",
+  "status": "INTERNET STANDARD",
+  "date": "June 2022",
+  "obsoletes": [
+   "RFC2818",
+   "RFC7230",
+   "RFC7231",
+   "RFC7232",
+   "RFC7233",
+   "RFC7235",
+   "RFC7538",
+   "RFC7615",
+   "RFC7694"
+  ],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC3864"
+  ],
+  "updated_by": [],
+  "is_also": [
+   "STD97"
+  ],
+  "errata": true,
+  "current_reference": "RFC9110"
+ },
+ "RFC9457": {
+  "title": "Problem Details for HTTP APIs",
+  "status": "PROPOSED STANDARD",
+  "date": "July 2023",
+  "obsoletes": [
+   "RFC7807"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC9457"
+ },
+ "RFC7807": {
+  "title": "Problem Details for HTTP APIs",
+  "status": "PROPOSED STANDARD",
+  "date": "March 2016",
+  "obsoletes": [],
+  "obsoleted_by": [
+   "RFC9457"
+  ],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC9457"
+ },
+ "RFC6585": {
+  "title": "Additional HTTP Status Codes",
+  "status": "PROPOSED STANDARD",
+  "date": "April 2012",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC2616"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC6585"
+ },
+ "RFC6265": {
+  "title": "HTTP State Management Mechanism",
+  "status": "PROPOSED STANDARD",
+  "date": "April 2011",
+  "obsoletes": [
+   "RFC2965"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC6265"
+ },
+ "RFC6797": {
+  "title": "HTTP Strict Transport Security (HSTS)",
+  "status": "PROPOSED STANDARD",
+  "date": "November 2012",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC6797"
+ },
+ "RFC6238": {
+  "title": "TOTP: Time-Based One-Time Password Algorithm",
+  "status": "INFORMATIONAL",
+  "date": "May 2011",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC6238"
+ },
+ "RFC5280": {
+  "title": "Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile",
+  "status": "PROPOSED STANDARD",
+  "date": "May 2008",
+  "obsoletes": [
+   "RFC3280",
+   "RFC4325",
+   "RFC4630"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC6818",
+   "RFC8398",
+   "RFC8399",
+   "RFC9549",
+   "RFC9598",
+   "RFC9608",
+   "RFC9618",
+   "RFC9925",
+   "RFC10007"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC5280"
+ },
+ "RFC5424": {
+  "title": "The Syslog Protocol",
+  "status": "PROPOSED STANDARD",
+  "date": "March 2009",
+  "obsoletes": [
+   "RFC3164"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC5424"
+ },
+ "RFC5425": {
+  "title": "Transport Layer Security (TLS) Transport Mapping for Syslog",
+  "status": "PROPOSED STANDARD",
+  "date": "March 2009",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC9662"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC5425"
+ },
+ "RFC7011": {
+  "title": "Specification of the IP Flow Information Export (IPFIX) Protocol for the Exchange of Flow Information",
+  "status": "INTERNET STANDARD",
+  "date": "September 2013",
+  "obsoletes": [
+   "RFC5101"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [
+   "STD77"
+  ],
+  "errata": true,
+  "current_reference": "RFC7011"
+ },
+ "RFC7012": {
+  "title": "Information Model for IP Flow Information Export (IPFIX)",
+  "status": "PROPOSED STANDARD",
+  "date": "September 2013",
+  "obsoletes": [
+   "RFC5102"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC7012"
+ },
+ "RFC9411": {
+  "title": "Benchmarking Methodology for Network Security Device Performance",
+  "status": "INFORMATIONAL",
+  "date": "March 2023",
+  "obsoletes": [
+   "RFC3511"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC9411"
+ },
+ "RFC3511": {
+  "title": "Benchmarking Methodology for Firewall Performance",
+  "status": "INFORMATIONAL",
+  "date": "April 2003",
+  "obsoletes": [],
+  "obsoleted_by": [
+   "RFC9411"
+  ],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC9411"
+ },
+ "RFC3339": {
+  "title": "Date and Time on the Internet: Timestamps",
+  "status": "PROPOSED STANDARD",
+  "date": "July 2002",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC9557"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC3339"
+ },
+ "RFC8028": {
+  "title": "First-Hop Router Selection by Hosts in a Multi-Prefix Network",
+  "status": "PROPOSED STANDARD",
+  "date": "November 2016",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC4861"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC8028"
+ },
+ "RFC4191": {
+  "title": "Default Router Preferences and More-Specific Routes",
+  "status": "PROPOSED STANDARD",
+  "date": "November 2005",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC4191"
+ },
+ "RFC3393": {
+  "title": "IP Packet Delay Variation Metric for IP Performance Metrics (IPPM)",
+  "status": "PROPOSED STANDARD",
+  "date": "November 2002",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC3393"
+ },
+ "RFC5481": {
+  "title": "Packet Delay Variation Applicability Statement",
+  "status": "INFORMATIONAL",
+  "date": "March 2009",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC5481"
+ },
+ "RFC7679": {
+  "title": "A One-Way Delay Metric for IP Performance Metrics (IPPM)",
+  "status": "INTERNET STANDARD",
+  "date": "January 2016",
+  "obsoletes": [
+   "RFC2679"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [
+   "STD81"
+  ],
+  "errata": true,
+  "current_reference": "RFC7679"
+ },
+ "RFC7680": {
+  "title": "A One-Way Loss Metric for IP Performance Metrics (IPPM)",
+  "status": "INTERNET STANDARD",
+  "date": "January 2016",
+  "obsoletes": [
+   "RFC2680"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [
+   "STD82"
+  ],
+  "errata": true,
+  "current_reference": "RFC7680"
+ },
+ "RFC2681": {
+  "title": "A Round-trip Delay Metric for IPPM",
+  "status": "PROPOSED STANDARD",
+  "date": "September 1999",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC2681"
+ },
+ "RFC8899": {
+  "title": "Packetization Layer Path MTU Discovery for Datagram Transports",
+  "status": "PROPOSED STANDARD",
+  "date": "September 2020",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC4821",
+   "RFC4960",
+   "RFC6951",
+   "RFC8085",
+   "RFC8261"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC8899"
+ },
+ "RFC9000": {
+  "title": "QUIC: A UDP-Based Multiplexed and Secure Transport",
+  "status": "PROPOSED STANDARD",
+  "date": "May 2021",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC9000"
+ },
+ "RFC9114": {
+  "title": "HTTP/3",
+  "status": "PROPOSED STANDARD",
+  "date": "June 2022",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC9114"
+ },
+ "RFC7858": {
+  "title": "Specification for DNS over Transport Layer Security (TLS)",
+  "status": "PROPOSED STANDARD",
+  "date": "May 2016",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC8310"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC7858"
+ },
+ "RFC8484": {
+  "title": "DNS Queries over HTTPS (DoH)",
+  "status": "PROPOSED STANDARD",
+  "date": "October 2018",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC8484"
+ },
+ "RFC8085": {
+  "title": "UDP Usage Guidelines",
+  "status": "BEST CURRENT PRACTICE",
+  "date": "March 2017",
+  "obsoletes": [
+   "RFC5405"
+  ],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC8899"
+  ],
+  "is_also": [
+   "BCP145"
+  ],
+  "errata": true,
+  "current_reference": "RFC8085"
+ },
+ "RFC1981": {
+  "title": "Path MTU Discovery for IP version 6",
+  "status": "DRAFT STANDARD",
+  "date": "August 1996",
+  "obsoletes": [],
+  "obsoleted_by": [
+   "RFC8201"
+  ],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC8201"
+ },
+ "RFC2460": {
+  "title": "Internet Protocol, Version 6 (IPv6) Specification",
+  "status": "DRAFT STANDARD",
+  "date": "December 1998",
+  "obsoletes": [
+   "RFC1883"
+  ],
+  "obsoleted_by": [
+   "RFC8200"
+  ],
+  "updates": [],
+  "updated_by": [
+   "RFC5095",
+   "RFC5722",
+   "RFC5871",
+   "RFC6437",
+   "RFC6564",
+   "RFC6935",
+   "RFC6946",
+   "RFC7045",
+   "RFC7112"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC8200"
+ },
+ "RFC793": {
+  "title": "Transmission Control Protocol",
+  "status": "INTERNET STANDARD",
+  "date": "September 1981",
+  "obsoletes": [
+   "RFC761"
+  ],
+  "obsoleted_by": [
+   "RFC9293"
+  ],
+  "updates": [],
+  "updated_by": [
+   "RFC1122",
+   "RFC3168",
+   "RFC6093",
+   "RFC6528"
+  ],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC9293"
+ },
+ "RFC6106": {
+  "title": "IPv6 Router Advertisement Options for DNS Configuration",
+  "status": "PROPOSED STANDARD",
+  "date": "November 2010",
+  "obsoletes": [
+   "RFC5006"
+  ],
+  "obsoleted_by": [
+   "RFC8106"
+  ],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC8106"
+ },
+ "RFC9106": {
+  "title": "Argon2 Memory-Hard Function for Password Hashing and Proof-of-Work Applications",
+  "status": "INFORMATIONAL",
+  "date": "September 2021",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [],
+  "is_also": [],
+  "errata": true,
+  "current_reference": "RFC9106"
+ },
+ "RFC3849": {
+  "title": "IPv6 Address Prefix Reserved for Documentation",
+  "status": "INFORMATIONAL",
+  "date": "July 2004",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [],
+  "updated_by": [
+   "RFC9637"
+  ],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC3849"
+ },
+ "RFC5737": {
+  "title": "IPv4 Address Blocks Reserved for Documentation",
+  "status": "INFORMATIONAL",
+  "date": "January 2010",
+  "obsoletes": [],
+  "obsoleted_by": [],
+  "updates": [
+   "RFC1166"
+  ],
+  "updated_by": [],
+  "is_also": [],
+  "errata": false,
+  "current_reference": "RFC5737"
+ }
+}
