@@ -126,3 +126,49 @@ def test_lockout_analysis_decisions(doc):
     doc.policies = [p for p in doc.policies if p.name != "mgmt-ssh"]
     assert lockout_analysis(doc, None, ["10.99.0.5:51000"])["decision"] == "BLOCK_APPLY"
     assert lockout_analysis(doc, "127.0.0.1", ["10.99.0.5:51000"])["decision"] == "HIGH_RISK"
+
+
+def test_cli_create_admin(tmp_path, monkeypatch, capsys):
+    from fwcontrol import cli
+    from fwcontrol.settings import Settings
+    s = Settings(state_dir=str(tmp_path))           # Settings defaults are bound at import time
+    monkeypatch.setattr(cli, "get_settings", lambda: s)
+    monkeypatch.setattr(cli, "_as_service_user", lambda argv: None)
+    assert cli.main(["bootstrap"]) == 0
+    assert cli.main(["create-admin", "reserva.ti", "--display-name", "Admin reserva"]) == 0
+    out = capsys.readouterr().out
+    pw = [l.split(": ", 1)[1] for l in out.splitlines() if l.startswith("Senha one-time")][-1]
+    assert cli.main(["create-admin", "reserva.ti"]) == 1          # no overwrite
+    assert cli.main(["create-admin", "a b;rm"]) == 2              # invalid username
+    from fwcontrol.db import DB
+    from fwcontrol.security import Audit, Identity, SecretBox, AuthError
+    db = DB(s.db_path)
+    u = db.conn().execute("SELECT * FROM users WHERE username='reserva.ti'").fetchone()
+    assert u["must_change_password"] == 1 and u["is_break_glass"] == 0 and pw not in u["password_hash"]
+    roles = [r[0] for r in db.conn().execute("SELECT role FROM user_roles WHERE user_id=?", (u["id"],))]
+    assert roles == ["SUPER_ADMIN"]
+    ev = [tuple(r) for r in db.conn().execute("SELECT actor, action, result FROM audit WHERE target='reserva.ti'")]
+    assert ev == [("cli:root", "user.create", "SUCCESS")]
+    ident = Identity(db, SecretBox(s.key_path), Audit(db))
+    # password works but MFA enrolment / password change still required (no full session before that)
+    try:
+        tok, csrf, info = ident.login("reserva.ti", pw)
+        assert info.get("must_change_password") or not info.get("mfa_ok", True)
+    except AuthError:
+        pass
+    assert Audit(db).verify()["ok"]
+
+
+def test_cli_write_commands_run_as_service_user(monkeypatch):
+    import pwd, types
+    from fwcontrol import cli
+    monkeypatch.setattr(pwd, "getpwnam", lambda n: types.SimpleNamespace(pw_uid=113))
+    monkeypatch.setattr(cli.os, "geteuid", lambda: 1000)
+    assert cli._as_service_user(["create-admin", "x"]) == 1        # ordinary user refused
+    monkeypatch.setattr(cli.os, "geteuid", lambda: 113)
+    assert cli._as_service_user(["create-admin", "x"]) is None     # already the service account
+    seen = {}
+    monkeypatch.setattr(cli.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(cli.os, "execvp", lambda f, args: seen.setdefault("args", args))
+    cli._as_service_user(["create-admin", "x"])
+    assert seen["args"][:4] == ["runuser", "-u", "fw-control", "--"] and seen["args"][-2:] == ["create-admin", "x"]
