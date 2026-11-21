@@ -24,3 +24,4 @@ dist/
 *.pcapng
 telemetry/
 journal/
+backend/tests/fixtures/prod_*

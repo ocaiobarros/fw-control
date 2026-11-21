@@ -1,0 +1,117 @@
+import copy, os
+import pytest
+from pydantic import ValidationError
+from fwcontrol.model import AddressObject, FirewallPolicy, NatRule, ServiceObject, PortRange, Zone, ConfigDocument
+from fwcontrol.compiler import render, tag
+from fwcontrol.analyzer import validate
+from fwcontrol.simulator import Packet, simulate
+from fwcontrol import gate
+
+ROOT = os.geteuid() == 0
+
+
+def test_gate_is_closed():
+    assert gate.ADOPTION_AUTHORIZED is False
+    assert gate.GATE_STATE == "ADOPTION_NOT_AUTHORIZED"
+    for bad in ["", "root", "fwc-lab", "fwc-lab-A", "fwc-lab-x;rm", "../fwc-lab-x", "fwc-lab-" + "a" * 40]:
+        with pytest.raises(gate.AdoptionNotAuthorized):
+            gate.assert_lab_target(bad)
+    assert gate.assert_lab_target("fwc-lab-fw") == "fwc-lab-fw"
+
+
+def test_model_rejects_garbage():
+    with pytest.raises(ValidationError):
+        AddressObject(name="x", kind="NETWORK", value="10.0.0.1/24")  # host bits set
+    with pytest.raises(ValidationError):
+        ServiceObject(name="x", protocol="ICMP", ports=[PortRange(start=1, end=2)])
+    with pytest.raises(ValidationError):
+        Zone(name="SELF")
+    with pytest.raises(ValidationError):
+        Zone(name="z", interfaces=['eth0" accept'])
+    with pytest.raises(ValidationError):
+        NatRule(name="n", kind="DNAT", in_zones=["WAN"])  # missing translate_addr
+    with pytest.raises(ValidationError):
+        AddressObject(name="x", kind="ASN", value="AS99999999999")
+
+
+def test_render_has_correlation_tags_and_atomic_replace(doc):
+    c = render(doc)
+    lines = c.text.splitlines()
+    assert lines[1:4] == ["table inet fwcontrol", "delete table inet fwcontrol", "table inet fwcontrol {"]
+    assert "flush ruleset" not in c.text
+    for p in doc.policies:
+        assert tag(p.id) in c.text
+    assert "packet-too-big" in c.text  # RFC 4890 essentials
+
+
+def test_comment_injection_is_neutralised(doc):
+    object.__setattr__(doc.policies[0], "name", 'a" ; flush ruleset ; "')  # bypass validator on purpose
+    line = next(l for l in render(doc).text.splitlines() if "flush ruleset" in l)
+    assert line.endswith('comment "' + tag(doc.policies[0].id) + ' a  flush ruleset  "')
+    assert line.count('"') == line.count('"')  and line.split("comment ", 1)[1].count('"') == 2
+
+
+@pytest.mark.priv
+@pytest.mark.skipif(not ROOT, reason="needs root for unshare -n")
+def test_lab_document_valid_and_syntax_pass(doc):
+    r = validate(doc, syntax_check=True)
+    assert r.syntax == "PASS", r.syntax_output
+    assert r.ok, r.to_dict()
+
+
+def test_shadow_detection(doc):
+    ssh = next(s for s in doc.services if s.name == "ssh")
+    doc.policies.insert(0, FirewallPolicy(name="deny-lan-wan", src_zones=["LAN"], dst_zones=["WAN"], action="DROP"))
+    r = validate(doc)
+    codes = {(f.code, f.object_id) for f in r.findings}
+    shadowed = [p for p in doc.policies if (("SHADOWED", p.id) in codes)]
+    assert {p.name for p in shadowed} >= {"lan-internet"}
+    assert not r.ok
+
+
+def test_duplicate_detection(doc):
+    p = doc.policies[0]
+    doc.policies.append(FirewallPolicy(**{**p.dict(), "id": "00000000-0000-4000-8000-000000000001", "name": "dup"}))
+    assert any(f.code == "DUPLICATE" for f in validate(doc).findings)
+
+
+def test_management_lockout_detected(doc):
+    doc.policies = [p for p in doc.policies if p.name != "mgmt-ssh"]
+    r = validate(doc)
+    assert any(f.code == "MANAGEMENT_LOCKOUT" for f in r.findings)
+    assert not r.ok
+
+
+def test_nat_collision(doc):
+    pf = next(n for n in doc.nat if n.name == "pf-web")
+    doc.nat.append(NatRule(**{**pf.dict(), "id": "00000000-0000-4000-8000-000000000002", "name": "pf-web-2",
+                              "translate_addr": "10.20.0.11"}))
+    assert any(f.code == "NAT_COLLISION" for f in validate(doc).findings)
+
+
+def test_icmpv6_essentials_warning(doc):
+    doc.settings.icmpv6_essentials = False
+    assert any(f.code == "ICMPV6_ESSENTIALS_OFF" for f in validate(doc).findings)
+
+
+@pytest.mark.parametrize("pkt,action,policy", [
+    (dict(src="10.10.0.5", dst="8.8.8.8", proto="TCP", dport=443, in_iface="lan0"), "ACCEPT", "lan-internet"),
+    (dict(src="10.10.0.5", dst="8.8.8.8", proto="TCP", dport=6900, in_iface="lan0"), "DROP", "block-torrent"),
+    (dict(src="10.10.0.5", dst="198.51.100.7", proto="UDP", dport=53, in_iface="lan0"), "REJECT", "block-ext"),
+    (dict(src="192.0.2.9", dst="203.0.113.2", proto="TCP", dport=22, in_iface="wan0"), "DROP", None),
+    (dict(src="10.99.0.5", dst="10.99.0.1", proto="TCP", dport=22, in_iface="mgmt0"), "ACCEPT", "mgmt-ssh"),
+    (dict(src="192.0.2.9", dst="203.0.113.2", proto="TCP", dport=443, in_iface="wan0"), "RATE_LIMIT", "wan-dmz-web"),
+    (dict(src="2001:db8:9::9", dst="fd20:20::10", proto="ICMPV6", icmp_type="packet-too-big", in_iface="wan0"), "ACCEPT", None),
+    (dict(src="10.10.0.5", dst="8.8.8.8", proto="TCP", dport=1, in_iface="lan0", ct_state="invalid"), "DROP", None),
+])
+def test_simulator(doc, pkt, action, policy):
+    r = simulate(doc, Packet(**pkt))
+    assert r.final_action == action
+    assert r.matched_policy_name == policy
+
+
+def test_hairpin_and_masquerade(doc):
+    r = simulate(doc, Packet(src="10.10.0.5", dst="203.0.113.2", proto="TCP", dport=443, in_iface="lan0"))
+    assert r.dnat == "10.20.0.10:443" and r.final_action == "ACCEPT" and "hairpin" in (r.snat or "")
+    r = simulate(doc, Packet(src="10.10.0.5", dst="8.8.8.8", proto="TCP", dport=443, in_iface="lan0"))
+    assert r.snat.startswith("masquerade (203.0.113.2")

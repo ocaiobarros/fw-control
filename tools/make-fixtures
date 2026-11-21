@@ -1,0 +1,9 @@
+#!/bin/sh
+# Copy a READ-ONLY production snapshot into local (git-ignored) test fixtures.
+set -eu
+S=${1:?usage: make-fixtures /root/fw-discovery/snapshots/<SNAP>}
+D=$(dirname "$0")/../backend/tests/fixtures
+mkdir -p "$D"
+cp "$S/nft_ruleset_json.raw" "$D/prod_nft.json"
+for n in ip_route_all ip6_route_all ip_rule ip6_rule ip_address; do cp "$S/$n.raw" "$D/prod_$n.json"; done
+chmod 600 "$D"/prod_*
