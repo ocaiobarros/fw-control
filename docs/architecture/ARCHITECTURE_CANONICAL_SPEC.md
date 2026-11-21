@@ -43,7 +43,7 @@ Nenhum banco nem API participa do caminho dos pacotes. Se a API/coletor/broker c
 
 ## 2. Portas
 Caddy ocupa 80/443/9443/8181. O produto usa **127.0.0.1:8743 (nginx)** e **127.0.0.1:8744 (api)**.
-Acesso inicial: `ssh -L 8743:127.0.0.1:8743 root@fw`. Nenhuma regra de firewall é criada para expor a UI.
+Acesso: `https://fwcontrol.inframais.srv.br` via Caddy existente (CHG-001) ou túnel `ssh -L 8743:127.0.0.1:8744`. Nenhuma regra de firewall é criada para expor a UI.
 TLS: só com certificado do operador; sem self-signed automático. HSTS só com HTTPS válido.
 
 ## 3. Modelo de configuração
