@@ -10,7 +10,6 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 from typing import List
@@ -18,43 +17,22 @@ from typing import List
 from . import timeutil
 from .journal import Journal
 
-READ_ONLY_COMMANDS = [
-    ["nft", "-j", "list", "ruleset"], ["nft", "-s", "list", "ruleset"],
-    ["ip", "-j", "-s", "-d", "link", "show"], ["ip", "-j", "address", "show"],
-    ["ip", "-j", "route", "show", "table", "all"], ["ip", "-j", "-6", "route", "show", "table", "all"],
-    ["ip", "-j", "rule", "show"], ["ip", "-j", "-6", "rule", "show"], ["ip", "-j", "neigh", "show"],
-    ["tc", "-j", "-s", "qdisc", "show"], ["conntrack", "-S"], ["conntrack", "-C"],
-    ["conntrack", "-L", "-o", "extended"], ["bpftool", "-j", "net", "show"],
-    ["systemctl", "is-active"],  # + fixed unit list below
-    ["sysctl", "-n"],            # + fixed key list below
-]
-UNITS = ["inframais-rede.service", "tailscaled.service", "openvpn-server@infra.service", "unbound.service",
-         "caddy.service", "fail2ban.service", "nftables.service", "ufw.service"]
-SYSCTLS = ["net.ipv4.ip_forward", "net.ipv6.conf.all.forwarding", "net.netfilter.nf_conntrack_max",
-           "net.netfilter.nf_conntrack_count", "net.ipv4.conf.all.rp_filter",
-           "net.netfilter.nf_conntrack_udp_timeout", "net.netfilter.nf_conntrack_udp_timeout_stream",
-           "net.netfilter.nf_conntrack_tcp_timeout_established", "net.netfilter.nf_conntrack_icmp_timeout",
-           "net.ipv4.tcp_syncookies", "net.ipv6.conf.all.accept_ra"]
+# The collector holds NO privileges: every read goes through fw-control-snapshot-helper (enumerated ops).
+# FWC_COLLECTOR_DIRECT=1 (dev/test as root only) executes the same enumerated argv locally.
+from .snapshot_helper import OPS, client, run_op
+
 CONNTRACK_MAX_LINES = 20000
+UNITS = OPS["units"][2:]
+SYSCTLS = OPS["sysctl"][2:]
 
 
-def _allowed(argv: List[str]) -> bool:
-    for p in READ_ONLY_COMMANDS:
-        if argv[:len(p)] == p:
-            rest = argv[len(p):]
-            if p == ["systemctl", "is-active"]:
-                return all(u in UNITS for u in rest)
-            if p == ["sysctl", "-n"]:
-                return all(k in SYSCTLS for k in rest)
-            return not rest
-    return False
-
-
-def ro(argv: List[str], timeout=20) -> str:
-    if not _allowed(argv):
-        raise PermissionError(f"collector refuses non read-only command: {argv}")
-    p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
-    return p.stdout
+def ro_op(op: str) -> str:
+    if op not in OPS:
+        raise PermissionError(f"collector refuses unknown op {op}")
+    res = run_op(op) if os.environ.get("FWC_COLLECTOR_DIRECT") == "1" else client(op)
+    if not res.get("ok"):
+        raise RuntimeError(f"snapshot op {op} failed: {res.get('error') or res.get('rc')}")
+    return res["stdout"]
 
 
 CT_RE = re.compile(r"^(ipv4|ipv6)\s+\d+\s+(\w+)\s+(\d+)\s+(\d+)\s+(.*)$")
@@ -117,18 +95,18 @@ class Collector:
             json.dump({"collected_at": timeutil.iso(), "data": obj}, f, default=str)
         os.replace(tmp, os.path.join(self.dir, f"{name}.json"))
 
-    def _json(self, argv, default):
+    def _json(self, op, default):
         try:
-            out = ro(argv)
+            out = ro_op(op)
             return json.loads(out) if out.strip() else default
-        except (subprocess.SubprocessError, json.JSONDecodeError, OSError) as e:
-            self.j.append("collector.error", {"cmd": argv[:3], "error": str(e)[:200]})
+        except (RuntimeError, json.JSONDecodeError, OSError) as e:
+            self.j.append("collector.error", {"op": op, "error": str(e)[:200]})
             return default
 
     def slow_cycle(self):
-        nft = self._json(["nft", "-j", "list", "ruleset"], {"nftables": []})
+        nft = self._json("nft.ruleset.json", {"nftables": []})
         self.write("nft", nft)
-        stateless = ro(["nft", "-s", "list", "ruleset"])
+        stateless = ro_op("nft.ruleset.stateless")
         h = hashlib.sha256(stateless.encode()).hexdigest()
         meta_path = os.path.join(self.dir, "baseline.json")
         if os.path.exists(meta_path):
@@ -142,23 +120,25 @@ class Collector:
                              "state": "DRIFT_DETECTED" if drift else "IN_SYNC"})
         if drift:
             self.j.append("config.drift", {"current": h, "baseline": self.baseline_hash})
-        for name, argv in [("routes4", ["ip", "-j", "route", "show", "table", "all"]),
-                           ("routes6", ["ip", "-j", "-6", "route", "show", "table", "all"]),
-                           ("rules4", ["ip", "-j", "rule", "show"]), ("rules6", ["ip", "-j", "-6", "rule", "show"]),
-                           ("addresses", ["ip", "-j", "address", "show"]), ("neighbors", ["ip", "-j", "neigh", "show"]),
-                           ("tc", ["tc", "-j", "-s", "qdisc", "show"]), ("bpf", ["bpftool", "-j", "net", "show"])]:
-            self.write(name, self._json(argv, []))
-        units = ro(["systemctl", "is-active"] + UNITS).split()
+        for name, op in [("routes4", "route4"), ("routes6", "route6"), ("rules4", "rule4"), ("rules6", "rule6"),
+                         ("addresses", "addr"), ("neighbors", "neigh"), ("tc", "tc.qdisc"), ("bpf", "bpf.net")]:
+            self.write(name, self._json(op, []))
+        try:
+            self.write("openvpn_status", parse_openvpn_status(ro_op("openvpn.status")))
+            self.write("openvpn_index", parse_easyrsa_index(ro_op("openvpn.index")))
+        except (RuntimeError, OSError) as e:
+            self.j.append("collector.error", {"op": "openvpn", "error": str(e)[:200]})
+        units = ro_op("units").split()
         self.write("services", dict(zip(UNITS, units)))
-        vals = ro(["sysctl", "-n"] + SYSCTLS).split("\n")
+        vals = ro_op("sysctl").split("\n")
         self.write("sysctl", dict(zip(SYSCTLS, [v.strip() for v in vals])))
-        ct = parse_conntrack(ro(["conntrack", "-L", "-o", "extended"], timeout=30))
+        ct = parse_conntrack(ro_op("conntrack.list"))
         self.write("conntrack", ct)
         self.j.append("conntrack.sample", {"count": len(ct),
                                            "top": _top(ct)})
 
     def fast_cycle(self):
-        links = self._json(["ip", "-j", "-s", "-d", "link", "show"], [])
+        links = self._json("link.stats", [])
         now = time.monotonic()
         rates = {}
         for l in links:
@@ -179,7 +159,7 @@ class Collector:
         self.write("rates", rates)
         if rates:
             self.j.append("interface.sample", rates)
-        stats = ro(["conntrack", "-S"])
+        stats = ro_op("conntrack.stats")
         agg = {}
         for line in stats.splitlines():
             for tok in line.split()[1:]:
@@ -187,10 +167,53 @@ class Collector:
                     k, v = tok.split("=", 1)
                     agg[k] = agg.get(k, 0) + int(v)
         try:
-            count = int(ro(["conntrack", "-C"]).strip() or 0)
+            count = int(ro_op("conntrack.count").strip() or 0)
         except ValueError:
             count = None
         self.write("conntrack_stats", {"count": count, **agg})
+
+
+def parse_openvpn_status(text: str) -> dict:
+    """status-version 2. Keeps only session metadata (no keys exist in this file)."""
+    clients, routes = [], []
+    hdr = {}
+    for line in text.splitlines():
+        f = line.split(",")
+        if f[0] == "HEADER" and len(f) > 2:
+            hdr[f[1]] = f[2:]
+        elif f[0] == "CLIENT_LIST" and "CLIENT_LIST" in hdr:
+            row = dict(zip(hdr["CLIENT_LIST"], f[1:]))
+            clients.append({"common_name": row.get("Common Name"), "real_address": row.get("Real Address"),
+                            "virtual_address": row.get("Virtual Address"), "bytes_received": int(row.get("Bytes Received") or 0),
+                            "bytes_sent": int(row.get("Bytes Sent") or 0), "connected_since": row.get("Connected Since"),
+                            "cipher": row.get("Data Channel Cipher")})
+        elif f[0] == "ROUTING_TABLE" and "ROUTING_TABLE" in hdr:
+            row = dict(zip(hdr["ROUTING_TABLE"], f[1:]))
+            routes.append({"virtual_address": row.get("Virtual Address"), "common_name": row.get("Common Name")})
+    return {"clients": clients, "routes": routes}
+
+
+def parse_easyrsa_index(text: str) -> list:
+    """OpenSSL CA index: status, expiry, revocation, serial, file, subject. Public metadata only."""
+    out = []
+    for line in text.splitlines():
+        f = line.split("\t")
+        if len(f) < 6:
+            continue
+        cn = re.search(r"CN=([^/]+)", f[5])
+        out.append({"status": {"V": "VALID", "R": "REVOKED", "E": "EXPIRED"}.get(f[0], f[0]),
+                    "expires": _asn1(f[1]), "revoked_at": _asn1(f[2].split(",")[0]) if f[2] else None,
+                    "serial": f[3], "common_name": cn.group(1) if cn else f[5]})
+    return out
+
+
+def _asn1(s):
+    s = s.strip()
+    if not s:
+        return None
+    y = int(s[:2]) if len(s) == 13 else None
+    full = (("20" if y < 50 else "19") + s) if y is not None else s
+    return f"{full[0:4]}-{full[4:6]}-{full[6:8]}T{full[8:10]}:{full[10:12]}:{full[12:14]}Z"
 
 
 def _top(ct, n=20):

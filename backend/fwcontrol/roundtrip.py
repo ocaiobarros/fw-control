@@ -45,6 +45,12 @@ def roundtrip(rs: ImportedRuleset, original_json: dict) -> List[dict]:
             res.update(status="NOT_REPRESENTABLE", detail=f"{len(opaque)} regra(s) OPAQUE; preservar como UNMANAGED")
             results.append(res)
             continue
+        from .kmod_guard import check_ruleset
+        ok, missing = check_ruleset(text)
+        if not ok:
+            res.update(status="NOT_RUN", detail=f"HARD_STOP_MODULE_REQUIRED: {missing}")
+            results.append(res)
+            continue
         p = subprocess.run([unshare, "--net", "--", "sh", "-c", f'{nft} -f - && {nft} -j list table {t.family} {t.name}'],
                            input=text, capture_output=True, text=True, timeout=30)
         if p.returncode != 0:

@@ -1,0 +1,47 @@
+import json, os, socket, threading
+import pytest
+from fwcontrol import snapshot_helper as sh
+from fwcontrol.collector import parse_easyrsa_index, parse_openvpn_status
+
+
+def test_ops_are_enumerated_and_read_only():
+    forbidden = ("-f", "flush", "add", "del", "delete", "replace", "-F", "-D", "-w", "set", "restart", "stop", "start")
+    for op, argv in sh.OPS.items():
+        assert not any(a in forbidden for a in argv), op
+        assert argv[0] in ("nft", "ip", "tc", "conntrack", "bpftool", "systemctl", "sysctl", "cat")
+        if argv[0] == "systemctl":
+            assert argv[1] == "is-active"
+        if argv[0] == "cat":
+            assert argv[1] in ("/run/openvpn-server/status-infra.log", "/etc/openvpn/infra-pki/index.txt", "/proc/modules")
+
+
+def _serve(tmp_path, allowed):
+    path = str(tmp_path / "s.sock")
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(path); srv.listen(1)
+    os.environ["FWC_HELPER_ALLOWED_USERS"] = allowed
+    t = threading.Thread(target=sh.serve, args=(srv, True), daemon=True); t.start()
+    return path, t
+
+
+def test_unknown_op_and_extra_fields_rejected(tmp_path):
+    path, t = _serve(tmp_path, "root")
+    s = socket.socket(socket.AF_UNIX); s.connect(path)
+    s.sendall(b'{"op":"nft.ruleset.json","argv":["nft","flush","ruleset"]}\n')
+    assert json.loads(s.recv(4096)) == {"ok": False, "error": "bad request"}
+    t.join(2)
+
+
+def test_bad_op(tmp_path):
+    path, t = _serve(tmp_path, "root")
+    r = sh.client("shell", path)
+    assert r == {"ok": False, "error": "unknown op"}
+
+
+def test_openvpn_parsers():
+    st = "TITLE,OpenVPN\nHEADER,CLIENT_LIST,Common Name,Real Address,Virtual Address,Virtual IPv6 Address,Bytes Received,Bytes Sent,Connected Since,Connected Since (time_t),Username,Client ID,Peer ID,Data Channel Cipher\nCLIENT_LIST,InfraMais-joao,198.51.100.7:5000,192.168.50.4,,100,200,2026-11-21 10:00:00,0,UNDEF,1,0,AES-256-GCM\n"
+    r = parse_openvpn_status(st)
+    assert r["clients"][0]["common_name"] == "InfraMais-joao" and r["clients"][0]["bytes_sent"] == 200
+    idx = "V\t361002001832Z\t\t01\tunknown\t/CN=InfraMais-joao\nR\t361002001832Z\t261005005023Z\t02\tunknown\t/CN=InfraMais-x\n"
+    r = parse_easyrsa_index(idx)
+    assert r[0]["status"] == "VALID" and r[0]["expires"].startswith("2036-10-02") and r[1]["status"] == "REVOKED"

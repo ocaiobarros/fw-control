@@ -1,0 +1,139 @@
+"""fw-control-snapshot-helper — the ONLY component holding CAP_NET_ADMIN.
+
+* AF_UNIX only (systemd socket activation, fd 3), never TCP.
+* Peer validated with SO_PEERCRED against an allowed UID set.
+* Request: one JSON line {"op": "<name>"}. Ops are an enumerated table of fixed argv — no arguments are accepted,
+  no shell, no paths, no writes. Output size is bounded.
+"""
+from __future__ import annotations
+
+import json
+import os
+import pwd
+import socket
+import struct
+import subprocess
+import sys
+
+OPS = {
+    "nft.ruleset.json": ["nft", "-j", "list", "ruleset"],
+    "nft.ruleset.stateless": ["nft", "-s", "list", "ruleset"],
+    "link.stats": ["ip", "-j", "-s", "-d", "link", "show"],
+    "addr": ["ip", "-j", "address", "show"],
+    "route4": ["ip", "-j", "route", "show", "table", "all"],
+    "route6": ["ip", "-j", "-6", "route", "show", "table", "all"],
+    "rule4": ["ip", "-j", "rule", "show"],
+    "rule6": ["ip", "-j", "-6", "rule", "show"],
+    "neigh": ["ip", "-j", "neigh", "show"],
+    "tc.qdisc": ["tc", "-j", "-s", "qdisc", "show"],
+    "conntrack.stats": ["conntrack", "-S"],
+    "conntrack.count": ["conntrack", "-C"],
+    "conntrack.list": ["conntrack", "-L", "-o", "extended"],
+    "bpf.net": ["bpftool", "-j", "net", "show"],
+    "units": ["systemctl", "is-active", "inframais-rede.service", "tailscaled.service", "openvpn-server@infra.service",
+              "unbound.service", "caddy.service", "fail2ban.service", "nftables.service", "ufw.service"],
+    "sysctl": ["sysctl", "-n", "net.ipv4.ip_forward", "net.ipv6.conf.all.forwarding", "net.netfilter.nf_conntrack_max",
+               "net.netfilter.nf_conntrack_count", "net.ipv4.conf.all.rp_filter",
+               "net.netfilter.nf_conntrack_udp_timeout", "net.netfilter.nf_conntrack_udp_timeout_stream",
+               "net.netfilter.nf_conntrack_tcp_timeout_established", "net.netfilter.nf_conntrack_icmp_timeout",
+               "net.ipv4.tcp_syncookies", "net.ipv6.conf.all.accept_ra"],
+    "openvpn.status": ["cat", "/run/openvpn-server/status-infra.log"],
+    "openvpn.index": ["cat", "/etc/openvpn/infra-pki/index.txt"],
+    "modules": ["cat", "/proc/modules"],
+}
+MAX_OUT = 32 << 20
+TIMEOUTS = {"conntrack.list": 30}
+
+
+def allowed_uids():
+    uids = {0}
+    for name in os.environ.get("FWC_HELPER_ALLOWED_USERS", "fw-control").split(","):
+        try:
+            uids.add(pwd.getpwnam(name.strip()).pw_uid)
+        except KeyError:
+            pass
+    return uids
+
+
+def run_op(op: str) -> dict:
+    argv = OPS.get(op)
+    if argv is None:
+        return {"ok": False, "error": "unknown op"}
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUTS.get(op, 15))
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "timeout"}
+    out = p.stdout[:MAX_OUT]
+    return {"ok": p.returncode == 0 or op == "units", "rc": p.returncode, "stdout": out,
+            "truncated": len(p.stdout) > MAX_OUT}
+
+
+def handle(conn: socket.socket, uids):
+    creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+    pid, uid, gid = struct.unpack("3i", creds)
+    if uid not in uids:
+        conn.sendall(b'{"ok":false,"error":"peer not allowed"}\n')
+        return
+    conn.settimeout(5)
+    buf = b""
+    while b"\n" not in buf and len(buf) < 256:
+        chunk = conn.recv(256)
+        if not chunk:
+            break
+        buf += chunk
+    try:
+        req = json.loads(buf.split(b"\n")[0] or b"{}")
+        op = req.get("op") if isinstance(req, dict) and set(req) == {"op"} else None
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        op = None
+    conn.settimeout(60)
+    conn.sendall((json.dumps(run_op(op) if isinstance(op, str) else {"ok": False, "error": "bad request"}) + "\n").encode())
+
+
+def serve(sock: socket.socket, once=False):
+    uids = allowed_uids()
+    while True:
+        conn, _ = sock.accept()
+        with conn:
+            try:
+                handle(conn, uids)
+            except (OSError, ValueError):
+                pass
+        if once:
+            return
+
+
+def client(op: str, path: str = None, timeout=60) -> dict:
+    path = path or os.environ.get("FWC_SNAPSHOT_SOCKET", "/run/fw-control/snapshot.sock")
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    s.connect(path)
+    s.sendall((json.dumps({"op": op}) + "\n").encode())
+    data = b""
+    while True:
+        c = s.recv(1 << 20)
+        if not c:
+            break
+        data += c
+        if data.endswith(b"\n"):
+            break
+    s.close()
+    return json.loads(data)
+
+
+def main():
+    if os.environ.get("LISTEN_FDS") == "1":       # systemd socket activation
+        sock = socket.socket(fileno=3)
+    else:
+        path = sys.argv[1] if len(sys.argv) > 1 else "/run/fw-control/snapshot.sock"
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        if os.path.exists(path):
+            os.unlink(path)
+        sock.bind(path)
+        os.chmod(path, 0o660)
+        sock.listen(8)
+    serve(sock)
+
+
+if __name__ == "__main__":
+    main()

@@ -354,6 +354,10 @@ def nft_syntax_check(text: str):
     nft, unshare = shutil.which("nft"), shutil.which("unshare")
     if not nft or not unshare:
         return "NOT_RUN", "nft/unshare unavailable"
+    from .kmod_guard import check_ruleset
+    ok, missing = check_ruleset(text)
+    if not ok:  # INC-001: never trigger kernel module autoload on the production host
+        return "NOT_RUN", f"HARD_STOP_MODULE_REQUIRED: {', '.join(missing)}"
     with tempfile.NamedTemporaryFile("w", suffix=".nft", delete=True) as f:
         f.write(text)
         f.flush()
