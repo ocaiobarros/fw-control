@@ -8,7 +8,7 @@ import { Button, Checkbox, Input, Select, Stepper, TextArea } from '../../design
 import { t } from '../../i18n';
 import { findOverlaps, isCidr } from '../../lib/net';
 import { emptyToNull } from '../../schemas/common';
-import { wanLinkSchema, type WanLinkForm } from '../../schemas/network';
+import { wanLinkSchema, type WanLinkForm, type WanLinkFormInput } from '../../schemas/network';
 
 const STEPS = ['Interface', 'Endereçamento', 'Provedor', 'MTU', 'Qualidade', 'SD-WAN', 'Segurança', 'Revisão'];
 const STEP_FIELDS: FieldPath<WanLinkForm>[][] = [
@@ -26,7 +26,7 @@ const STEP_FIELDS: FieldPath<WanLinkForm>[][] = [
 export function WanWizard({ doc, interfaces, initial, done }: { doc: ConfigDocument; interfaces: ObservedInterface[]; initial: WanLink | null; done: (p: Record<string, unknown> | null) => void }) {
   const [step, setStep] = useState(0);
   const [blocksText, setBlocksText] = useState((initial?.additional_blocks ?? []).join('\n'));
-  const { register, handleSubmit, watch, trigger, setValue, formState } = useForm<WanLinkForm>({
+  const { register, handleSubmit, watch, trigger, setValue, formState } = useForm<WanLinkFormInput, unknown, WanLinkForm>({
     resolver: zodResolver(wanLinkSchema),
     mode: 'onChange',
     defaultValues: {

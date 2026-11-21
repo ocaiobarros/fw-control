@@ -8,7 +8,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { Button, Card, Input, Select, TextArea } from '../../design-system';
 import { findOverlaps } from '../../lib/net';
 import { emptyToNull } from '../../schemas/common';
-import { lanSchema, type LanForm } from '../../schemas/network';
+import { lanSchema, type LanForm, type LanFormInput } from '../../schemas/network';
 
 export default function LanNetworksPage() {
   const { doc } = useCandidate();
@@ -35,7 +35,7 @@ export default function LanNetworksPage() {
 }
 
 function LanFormView({ initial, doc, done }: { initial: LanNetwork | null; doc: ConfigDocument; done: (p: Record<string, unknown> | null) => void }) {
-  const { register, handleSubmit, watch, formState } = useForm<LanForm>({
+  const { register, handleSubmit, watch, formState } = useForm<LanFormInput, unknown, LanForm>({
     resolver: zodResolver(lanSchema),
     mode: 'onChange',
     defaultValues: {

@@ -6,22 +6,22 @@ export const wanLinkSchema = z
   .object({
     name,
     interface: ifname,
-    provider: z.string().max(80).default(''),
-    description: z.string().max(500).default(''),
+    provider: z.string().max(80),
+    description: z.string().max(500),
     link_type: z.enum(['FIBER', 'ETHERNET_TRANSIT', 'PPPoE', 'CABLE', 'DSL', 'STARLINK', 'LTE', '5G', 'RADIO', 'SATELLITE', 'OTHER']),
     ipv4_mode: z.enum(['DHCP', 'STATIC', 'PPPOE', 'NONE']),
     ipv4_address: optCidr,
     ipv4_gateway: optIp,
-    additional_blocks: z.array(cidr).default([]),
+    additional_blocks: z.array(cidr),
     ipv6_mode: z.enum(['NONE', 'SLAAC', 'DHCPV6', 'DHCPV6_PD', 'STATIC']),
-    ipv6_addresses: z.array(z.string()).default([]),
+    ipv6_addresses: z.array(z.string()),
     ipv6_gateway: optIp,
     delegated_prefix: optCidr,
     mtu,
     mss_policy: z.enum(['AUTO', 'DISABLED', 'CUSTOM']),
     mss_value: optNumber(z.number().int().min(536).max(9176)),
-    down_mbps: z.number({ invalid_type_error: 'Informe a banda de download' }).int().min(1).max(400000),
-    up_mbps: z.number({ invalid_type_error: 'Informe a banda de upload' }).int().min(1).max(400000),
+    down_mbps: z.number({ error: 'Informe a banda de download' }).int().min(1).max(400000),
+    up_mbps: z.number({ error: 'Informe a banda de upload' }).int().min(1).max(400000),
     cost: z.number().int().min(0).max(1000),
     metered: z.boolean(),
     priority: z.number().int().min(0).max(65535),
@@ -45,6 +45,7 @@ export const wanLinkSchema = z
       ctx.addIssue({ code: 'custom', path: ['mss_value'], message: 'MSS maior que MTU − 40' });
   });
 export type WanLinkForm = z.infer<typeof wanLinkSchema>;
+export type WanLinkFormInput = z.input<typeof wanLinkSchema>;
 
 export const vlanSchema = z.object({
   name,
@@ -55,7 +56,7 @@ export const vlanSchema = z.object({
   ipv4: optCidr,
   ipv6: optCidr,
   dhcp: z.boolean(),
-  description: z.string().max(500).default(''),
+  description: z.string().max(500),
 });
 export type VlanForm = z.infer<typeof vlanSchema>;
 
@@ -70,9 +71,10 @@ export const lanSchema = z.object({
   dhcp_mode: z.enum(['NONE', 'SERVER', 'RELAY']),
   ra_mode: z.enum(['NONE', 'SLAAC', 'STATEFUL', 'SLAAC_RDNSS']),
   dns_mode: z.enum(['FIREWALL', 'UPSTREAM', 'CUSTOM']),
-  description: z.string().max(500).default(''),
+  description: z.string().max(500),
 });
 export type LanForm = z.infer<typeof lanSchema>;
+export type LanFormInput = z.input<typeof lanSchema>;
 
 export const bondSchema = z.object({
   name,

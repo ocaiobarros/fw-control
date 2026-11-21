@@ -12,8 +12,8 @@ export const ipv4 = ip.refine((v) => !v.includes(':'), 'Deve ser IPv4');
 export const cidr = z.string().refine(isCidr, 'Use o formato endereço/prefixo (ex.: 10.0.0.1/24)');
 export const optCidr = z.union([cidr, z.literal('')]).optional().nullable();
 export const optIp = z.union([ip, z.literal('')]).optional().nullable();
-export const mtu = z.number({ invalid_type_error: 'MTU numérico' }).int().min(576, 'MTU mínimo 576').max(9216, 'MTU máximo 9216');
-export const vlanId = z.number({ invalid_type_error: 'VLAN numérica' }).int().min(1, 'VLAN 1–4094').max(4094, 'VLAN 1–4094');
+export const mtu = z.number({ error: 'MTU numérico' }).int().min(576, 'MTU mínimo 576').max(9216, 'MTU máximo 9216');
+export const vlanId = z.number({ error: 'VLAN numérica' }).int().min(1, 'VLAN 1–4094').max(4094, 'VLAN 1–4094');
 export const port = z.number().int().min(0).max(65535);
 
 /** react-hook-form gives NaN for empty numeric inputs (valueAsNumber) → treat as "not set". */
