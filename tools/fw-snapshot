@@ -37,6 +37,21 @@ ALLOWED = [  # (name, argv, canonical?)  canonical=True -> part of the no-change
     ("ss_summary",            ["ss", "-s"], False),
     ("ufw_status",            ["ufw", "status", "verbose"], True),
     ("sysctl_net",            ["sysctl", "-a", "--pattern", r"^net\.(ipv4|ipv6|netfilter|core)\."], True),
+    ("kernel_modules",        ["cat", "/proc/modules"], True),
+    ("listeners",             ["ss", "-H", "-tulpn"], True),
+    ("ipset",                 ["ipset", "list", "-n"], False),
+]
+
+# Targeted manifest (v4 §29): hashes only, never contents; private keys excluded on purpose.
+MANIFEST_GLOBS = [
+    "/etc/nftables.conf", "/etc/netplan/*.yaml", "/etc/systemd/system/inframais-rede.service",
+    "/etc/systemd/system/inframais-rede.service.d/*.conf", "/usr/local/sbin/lan-emergencia.sh",
+    "/usr/local/sbin/wifi-vlans.sh", "/usr/local/sbin/mooo-input-fw.sh", "/usr/local/sbin/*vpn*",
+    "/etc/openvpn/server/*.conf", "/etc/openvpn/server/*crl*.pem", "/etc/openvpn/infra-pki/index.txt",
+    "/etc/ufw/ufw.conf", "/etc/fail2ban/jail.local", "/etc/fail2ban/jail.d/*", "/etc/unbound/unbound.conf.d/*",
+    "/etc/caddy/Caddyfile", "/etc/dhcp/dhcpd.conf*", "/etc/sysctl.conf", "/etc/sysctl.d/*", "/etc/modules",
+    "/etc/modules-load.d/*", "/etc/modprobe.d/*", "/etc/frr/*", "/etc/wireguard/*.conf", "/etc/default/tailscaled",
+    "/lib/systemd/system/nftables.service", "/etc/systemd/system/*.service",
 ]
 
 # sysctl keys that are counters / runtime-volatile and must not break the proof
@@ -67,6 +82,21 @@ def strip_keys(obj, keys):
 
 
 def canonicalize(name, out):
+    if name == "kernel_modules":
+        return "\n".join(sorted(l.split()[0] for l in out.splitlines() if l.strip())) + "\n"
+    if name == "listeners":
+        rows = set()
+        for l in out.splitlines():
+            f = l.split()
+            if len(f) < 5:
+                continue
+            proc = re.search(r'\(\("([^"]+)"', l)
+            proc = proc.group(1) if proc else "?"
+            local = f[4]
+            if proc in ("claude",) or (proc == "tailscaled" and f[0] == "tcp"):
+                local = re.sub(r":\d+$", ":*", local)  # ephemeral ports
+            rows.add(f"{f[0]} {local} {proc}")
+        return "\n".join(sorted(rows)) + "\n"
     if name.startswith(("iptables", "ip6tables")) and name.endswith("_save"):
         lines = [l for l in out.splitlines() if not l.startswith("#")]
         return "\n".join(re.sub(r"\[\d+:\d+\]", "[0:0]", l) for l in lines) + "\n"
@@ -109,6 +139,19 @@ def capture(outdir):
                 f.write(c)
             entry["sha256"] = hashlib.sha256(c.encode()).hexdigest()
         manifest["artefacts"][name] = entry
+    import glob
+    files = {}
+    for g in MANIFEST_GLOBS:
+        for fp in sorted(glob.glob(g)):
+            if os.path.isfile(fp) and not fp.endswith((".key", "-key.pem")):
+                with open(fp, "rb") as fh:
+                    files[fp] = hashlib.sha256(fh.read()).hexdigest()
+    canon = "\n".join(f"{v}  {k}" for k, v in sorted(files.items())) + "\n"
+    with open(os.path.join(outdir, "config_manifest.canon"), "w") as f:
+        f.write(canon)
+    manifest["artefacts"]["config_manifest"] = {"argv": ["sha256", "<targeted manifest>"], "rc": 0, "stderr": "",
+                                                "canonical": True, "files": len(files),
+                                                "sha256": hashlib.sha256(canon.encode()).hexdigest()}
     with open(os.path.join(outdir, "MANIFEST.json"), "w") as f:
         json.dump(manifest, f, indent=2, sort_keys=True)
     print(outdir)

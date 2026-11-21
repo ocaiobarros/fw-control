@@ -1,16 +1,21 @@
 # PRODUCTION-ADOPTION-GATE
 
-**Estado: `ADOPTION_NOT_AUTHORIZED`**
+**Estado global: `ADOPTION_NOT_AUTHORIZED`** · Modo do produto: `OBSERVE_ONLY`
 
-Nenhuma operação de escrita contra o firewall real está implementada no broker. Os alvos de escrita são
-validados contra o padrão `^fwc-lab-[a-z0-9-]{1,32}$` (namespaces de LAB). A constante
-`ADOPTION_AUTHORIZED = False` em `backend/fwcontrol/gate.py` é verificada pela API, pelo broker e pela UI;
-o botão "Aplicar ao firewall atual" fica desabilitado e a API responde `403 ADOPTION_NOT_AUTHORIZED`.
+## Gates granulares (independentes; nenhum liberado)
 
-## Pré-requisitos para uma futura liberação (todos obrigatórios)
-1. Autorização escrita do owner, com janela de manutenção e acesso de console fora de banda.
-2. Resolução do FIREWALL_OWNERSHIP_CONFLICT (decisão por gerenciador: absorver / coexistir / desativar).
-3. Round-trip semântico PASS para 100% das regras gerenciadas; OPAQUE preservado.
-4. LAB-QUALIFICATION PASS (firewall, NAT, rollback, commit-confirmed, failure injection).
-5. Plano de rollback testado e last-known-good capturado.
-6. Uma nova missão que altere este documento **e** o código do gate, com revisão de duas pessoas.
+| Gate | Estado | Pré-requisitos mínimos |
+|---|---|---|
+| VPN_CLIENT_LIFECYCLE (1º candidato) | NOT_AUTHORIZED | modelo + dry-run idêntico ao procedimento atual + comparação + testes + rollback + autorização |
+| FIREWALL_POLICY | NOT_AUTHORIZED | importer + round-trip semântico + candidate + simulador + renderer atômico + commit-confirmed + lockout tests + LAB qualification + resolução do OWNERSHIP_CONFLICT |
+| NAT_POLICY | NOT_AUTHORIZED | idem FIREWALL_POLICY + testes NAT (RFC 4787/5382/5508) |
+| ROUTING | NOT_AUTHORIZED | modelo de policy routing (Tailscale tabela 52) + LAB |
+| QOS | NOT_AUTHORIZED | LAB externo de carga |
+| XDP_PROTECTION | NOT_AUTHORIZED | LAB externo + benchmark RFC 9411 |
+| SERVICES_CONTROL | NOT_AUTHORIZED | — |
+
+## Garantias técnicas
+- O binário de escrita (`fw-control-broker-write`) **não é empacotado** para o host real (só no pacote de LAB `fw-control-lab`).
+- `backend/fwcontrol/gate.py`: `ADOPTION_AUTHORIZED = False` e `GATES` todos `False`. A API responde
+  `403 ADOPTION_NOT_AUTHORIZED` (application/problem+json) a qualquer pedido de apply com target diferente de LAB.
+- Mudar qualquer gate exige uma nova missão autorizada que altere este documento e o código, com revisão de duas pessoas.
