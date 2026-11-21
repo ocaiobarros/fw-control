@@ -1,0 +1,11 @@
+Package: fw-control
+Version: @VERSION@
+Section: net
+Priority: optional
+Architecture: all
+Maintainer: FIREWALL CONTROL <noreply@localhost>
+Depends: python3 (>= 3.12), python3-fastapi, python3-uvicorn, python3-pydantic (<< 2), python3-argon2, python3-pyotp, python3-cryptography, nftables, iproute2, conntrack, adduser
+Suggests: nginx-light
+Description: FIREWALL CONTROL — gerenciamento/observabilidade de firewall Linux (modo OBSERVE_ONLY)
+ Control plane, collector somente leitura e snapshot helper. Não inclui o broker de escrita.
+ A instalação não altera firewall, rotas, interfaces, tc, sysctl, VPN ou serviços existentes.

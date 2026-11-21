@@ -317,12 +317,15 @@ export function ItemForm({
   initial,
   onCancel,
   onSave,
+  validate,
 }: {
   title: string;
   fields: FieldSpec[];
   initial: Item;
   onCancel: () => void;
   onSave: (item: Item) => Promise<void>;
+  /** Client-side check before saving; return a message to block. The server remains authoritative. */
+  validate?: (item: Item) => string | null;
 }) {
   const [form, setForm] = useState<FormState>(() => {
     const s: FormState = {};
@@ -360,6 +363,11 @@ export function ItemForm({
       }
     } catch (e2) {
       setErr(errorMessage(e2));
+      return;
+    }
+    const problem = validate?.(out);
+    if (problem) {
+      setErr(problem);
       return;
     }
     setBusy(true);
@@ -415,6 +423,9 @@ export function CollectionEditor({
   onChanged,
   refreshKey,
   emptyText,
+  onAdd,
+  addLabel,
+  validate,
 }: {
   configId: string;
   collection: CollectionName;
@@ -429,6 +440,10 @@ export function CollectionEditor({
   /** Changing it forces a reload (e.g. after another editor changed references). */
   refreshKey?: number;
   emptyText?: string;
+  /** Replace the default add modal (e.g. with a wizard). */
+  onAdd?: () => void;
+  addLabel?: string;
+  validate?: (item: Item) => string | null;
 }) {
   const { can } = useAuth();
   const writable = can(COLLECTION_WRITE_PERM[collection] ?? '__none__');
@@ -521,9 +536,9 @@ export function CollectionEditor({
           <button
             type="button"
             className="btn btn-primary btn-small"
-            onClick={() => setEditing({ item: { ...(newItem ?? {}) }, key: null })}
+            onClick={() => (onAdd ? onAdd() : setEditing({ item: { ...(newItem ?? {}) }, key: null }))}
           >
-            + Adicionar
+            {addLabel ?? '+ Adicionar'}
           </button>
         ) : (
           <span className="muted" title="Requer permissão de escrita">
@@ -696,6 +711,7 @@ export function CollectionEditor({
           initial={editing.item}
           onCancel={() => setEditing(null)}
           onSave={save}
+          validate={validate}
         />
       )}
     </section>

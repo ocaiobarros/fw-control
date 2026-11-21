@@ -1,0 +1,10 @@
+#!/bin/sh
+# purge remove apenas dados do produto. Firewall/rotas/VPN/interfaces/tc/XDP/FRR: intocados.
+set -e
+if [ "$1" = purge ]; then
+  rm -rf /var/lib/fw-control /var/log/fw-control /etc/fw-control /run/fw-control
+  getent passwd fw-control >/dev/null && deluser --system fw-control >/dev/null 2>&1 || true
+  getent group fw-control >/dev/null && delgroup --system fw-control >/dev/null 2>&1 || true
+fi
+systemctl daemon-reload >/dev/null 2>&1 || true
+exit 0

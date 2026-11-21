@@ -1,0 +1,26 @@
+[Unit]
+Description=FIREWALL CONTROL snapshot helper (único com CAP_NET_ADMIN; só listagens enumeradas)
+Requires=fw-control-snapshot-helper.socket
+
+[Service]
+Type=simple
+Environment=PYTHONPATH=/usr/lib/fw-control FWC_HELPER_ALLOWED_USERS=fw-control
+ExecStart=/usr/bin/python3 -m fwcontrol.snapshot_helper
+# CAP_NET_ADMIN é necessária para LER netlink (nft/conntrack) — não é uma capability "read-only" (v4 §40); por isso fica isolada aqui.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_BPF
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+SystemCallFilter=@system-service bpf
+MemoryMax=128M
+CPUQuota=20%
+Nice=10

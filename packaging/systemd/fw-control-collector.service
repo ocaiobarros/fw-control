@@ -1,0 +1,36 @@
+[Unit]
+Description=FIREWALL CONTROL collector (somente leitura; sem capabilities; via snapshot-helper)
+After=fw-control-snapshot-helper.socket
+Requires=fw-control-snapshot-helper.socket
+
+[Service]
+Type=simple
+User=fw-control
+Group=fw-control
+EnvironmentFile=/etc/fw-control/fw-control.env
+Environment=PYTHONPATH=/usr/lib/fw-control FWC_SNAPSHOT_SOCKET=/run/fw-control/snapshot.sock
+ExecStart=/usr/bin/python3 -m fwcontrol.collector
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fw-control
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallFilter=@system-service
+MemoryMax=128M
+CPUQuota=25%
+CPUWeight=20
+IOWeight=20
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

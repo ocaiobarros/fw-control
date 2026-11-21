@@ -281,6 +281,23 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     from .routes_config import register as reg_config
     reg_data(app, st, ready, perm)
     reg_config(app, st, ready, perm, reauth)
+
+    # Optional: serve the built SPA from the API process (single loopback listener, no nginx) — FWC_UI_DIR
+    ui = os.environ.get("FWC_UI_DIR")
+    if ui and os.path.isdir(ui):
+        from fastapi.responses import FileResponse
+        from fastapi.staticfiles import StaticFiles
+        app.mount("/assets", StaticFiles(directory=os.path.join(ui, "assets")), name="assets")
+        index = os.path.join(ui, "index.html")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def spa(path: str):
+            if path.startswith("api/"):
+                raise Problem(404, "NOT_FOUND", "Rota inexistente")
+            f = os.path.realpath(os.path.join(ui, path))
+            if path and f.startswith(os.path.realpath(ui) + os.sep) and os.path.isfile(f):
+                return FileResponse(f)
+            return FileResponse(index)
     return app
 
 

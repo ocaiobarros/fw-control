@@ -1,0 +1,27 @@
+[Unit]
+Description=FIREWALL CONTROL history consumer (journal -> SQLite curto)
+
+[Service]
+Type=simple
+User=fw-control
+Group=fw-control
+EnvironmentFile=/etc/fw-control/fw-control.env
+Environment=PYTHONPATH=/usr/lib/fw-control
+ExecStart=/usr/bin/python3 -m fwcontrol.history_consumer
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fw-control
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryMax=96M
+CPUWeight=10
+IOWeight=10
+Nice=15
+
+[Install]
+WantedBy=multi-user.target

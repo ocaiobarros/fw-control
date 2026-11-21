@@ -1,0 +1,14 @@
+#!/bin/sh
+# Idempotente. NÃO altera firewall/rede. NÃO inicia serviços (início é decisão explícita do operador).
+set -e
+case "$1" in configure)
+  getent group fw-control >/dev/null || addgroup --system fw-control
+  getent passwd fw-control >/dev/null || adduser --system --ingroup fw-control --home /var/lib/fw-control --no-create-home --shell /usr/sbin/nologin fw-control
+  install -d -o fw-control -g fw-control -m 0750 /var/lib/fw-control /var/lib/fw-control/observed /var/log/fw-control
+  install -d -o root -g fw-control -m 0750 /etc/fw-control
+  [ -f /etc/fw-control/fw-control.env ] || install -o root -g fw-control -m 0640 /usr/share/fw-control/fw-control.env.default /etc/fw-control/fw-control.env
+  systemctl daemon-reload >/dev/null 2>&1 || true
+  echo "fw-control instalado em modo OBSERVE_ONLY. Nenhum serviço foi iniciado."
+  echo "Próximos passos (explícitos): fw-control-admin bootstrap; systemctl enable --now fw-control-snapshot-helper.socket fw-control-collector fw-control-history fw-control-api"
+;; esac
+exit 0

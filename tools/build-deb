@@ -1,0 +1,25 @@
+#!/bin/sh
+# Builds dist/fw-control_<ver>_all.deb (NO installation). Excludes broker_write (v4 §41) and tests.
+set -eu
+cd "$(dirname "$0")/.."
+VER=$(python3 -c "import sys; sys.path.insert(0,'backend'); import fwcontrol; print(fwcontrol.__version__)")
+B=$(mktemp -d); trap 'rm -rf "$B"' EXIT
+install -d "$B/DEBIAN" "$B/usr/lib/fw-control" "$B/usr/bin" "$B/lib/systemd/system" "$B/usr/share/fw-control/www" \
+           "$B/usr/share/fw-control/nginx" "$B/usr/share/doc/fw-control"
+cp -r backend/fwcontrol "$B/usr/lib/fw-control/"
+rm -f "$B/usr/lib/fw-control/fwcontrol/broker_write.py"
+find "$B/usr/lib/fw-control" -name __pycache__ -prune -exec rm -rf {} +
+install -m 0755 tools/fw-snapshot "$B/usr/lib/fw-control/fw-snapshot"
+printf '#!/bin/sh\nexec env PYTHONPATH=/usr/lib/fw-control FWC_STATE_DIR=${FWC_STATE_DIR:-/var/lib/fw-control} python3 -m fwcontrol.cli "$@"\n' > "$B/usr/bin/fw-control-admin"
+chmod 0755 "$B/usr/bin/fw-control-admin"
+install -m 0644 packaging/systemd/* "$B/lib/systemd/system/"
+install -m 0644 packaging/nginx/fw-control.conf "$B/usr/share/fw-control/nginx/"
+install -m 0644 packaging/etc/fw-control.env "$B/usr/share/fw-control/fw-control.env.default"
+[ -d frontend/dist ] && cp -r frontend/dist/. "$B/usr/share/fw-control/www/" || echo "(frontend/dist ausente: pacote sem UI — HS-2)"
+cp docs/architecture/ARCHITECTURE_CANONICAL_SPEC.md docs/PRODUCTION-ADOPTION-GATE.md "$B/usr/share/doc/fw-control/"
+sed "s/@VERSION@/$VER/" packaging/debian/control > "$B/DEBIAN/control"
+install -m 0755 packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm "$B/DEBIAN/"
+mkdir -p dist
+dpkg-deb --root-owner-group --build "$B" "dist/fw-control_${VER}_all.deb" >/dev/null
+(cd dist && sha256sum "fw-control_${VER}_all.deb" > "fw-control_${VER}_all.deb.sha256")
+echo "dist/fw-control_${VER}_all.deb"
