@@ -112,7 +112,12 @@ def register(app, st, ready, perm):
                 if k in ("MemTotal", "MemAvailable"):
                     mem[k] = int(v.split()[0]) * 1024
         shed = du.free <= reserve
-        return {"load": list(os.getloadavg()), "cpus": os.cpu_count(),
+        cts, sysc = o.data("conntrack_stats") or {}, o.data("sysctl") or {}
+        try:
+            ct = {"count": int(cts["count"]), "max": int(sysc["net.netfilter.nf_conntrack_max"])}
+        except (KeyError, TypeError, ValueError):
+            ct = None   # NOT_OBSERVED, never zero
+        return {"conntrack": ct, "load": list(os.getloadavg()), "cpus": os.cpu_count(),
                 "mem": {"total": mem.get("MemTotal"), "available": mem.get("MemAvailable")},
                 "disk": {"total": du.total, "free": du.free, "reserve_bytes": reserve, "within_reserve": not shed},
                 "journal": st.journal.status(), "history": st.history.status(),

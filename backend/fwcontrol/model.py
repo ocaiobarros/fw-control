@@ -341,6 +341,7 @@ class NatRule(Strict):
 
 # ---------------------------------------------------------------- routes / settings / document
 class Route(Strict):
+    id: str = Field(default_factory=new_id)
     dst: str
     dev: Optional[str] = None
     gateway: Optional[str] = None
