@@ -1,5 +1,6 @@
 [Unit]
 Description=FIREWALL CONTROL snapshot helper socket (AF_UNIX, sem TCP)
+After=systemd-tmpfiles-setup.service
 
 [Socket]
 ListenStream=/run/fw-control/snapshot.sock

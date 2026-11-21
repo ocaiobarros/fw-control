@@ -39,3 +39,9 @@ def test_proxy_headers_hardening():
     assert "--no-proxy-headers" in unit                      # review #2
     conf = open(os.path.join(ROOT, "packaging/nginx/fw-control.conf")).read()
     assert conf.count("proxy_set_header X-Forwarded-For $remote_addr;") == 2
+
+
+def test_runtime_dir_traversable_by_service_group():
+    """collector (user fw-control) must traverse /run/fw-control to reach the helper socket (found on first start)."""
+    t = open(os.path.join(ROOT, "packaging/tmpfiles/fw-control.conf")).read().split()
+    assert t[:5] == ["d", "/run/fw-control", "0750", "root", "fw-control"]

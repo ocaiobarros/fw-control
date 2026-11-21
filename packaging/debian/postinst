@@ -7,8 +7,16 @@ case "$1" in configure)
   install -d -o fw-control -g fw-control -m 0750 /var/lib/fw-control /var/lib/fw-control/observed /var/log/fw-control
   install -d -o root -g fw-control -m 0750 /etc/fw-control
   [ -f /etc/fw-control/fw-control.env ] || install -o root -g fw-control -m 0640 /usr/share/fw-control/fw-control.env.default /etc/fw-control/fw-control.env
+  systemd-tmpfiles --create /usr/lib/tmpfiles.d/fw-control.conf >/dev/null 2>&1 || true   # /run/fw-control root:fw-control 0750
   systemctl daemon-reload >/dev/null 2>&1 || true
-  echo "fw-control instalado em modo OBSERVE_ONLY. Nenhum serviço foi iniciado."
+  if [ -n "${2:-}" ]; then   # upgrade: restart ONLY product services that are enabled (never on first install)
+    systemctl is-enabled --quiet fw-control-collector.service 2>/dev/null && systemctl restart fw-control-collector.service >/dev/null 2>&1 || true
+    systemctl is-enabled --quiet fw-control-history.service 2>/dev/null && systemctl restart fw-control-history.service >/dev/null 2>&1 || true
+    systemctl is-enabled --quiet fw-control-api.service 2>/dev/null && systemctl restart fw-control-api.service >/dev/null 2>&1 || true
+    echo "fw-control atualizado (OBSERVE_ONLY)."
+  else
+    echo "fw-control instalado em modo OBSERVE_ONLY. Nenhum serviço foi iniciado."
+  fi
   echo "Próximos passos (explícitos): fw-control-admin bootstrap; systemctl enable --now fw-control-snapshot-helper.socket fw-control-collector fw-control-history fw-control-api"
 ;; esac
 exit 0

@@ -2,7 +2,7 @@
 
 > Leia este arquivo primeiro. Prompt vigente: `docs/prompts/FIREWALL_CONTROL_ENTERPRISE_PROMPT_v6.md`.
 
-**CURRENT MILESTONE:** M8 (pacote/instalador OBSERVE_ONLY) — aguardando hard stops do owner
+**CURRENT MILESTONE:** M8 concluído — fw-control 0.1.3 INSTALADO e em execução (OBSERVE_ONLY)
 **PRODUCT MODE:** OBSERVE_ONLY · **GATE:** ADOPTION_NOT_AUTHORIZED (todos os gates de firewall e networking fechados)
 
 ## DONE
@@ -19,22 +19,25 @@
 - M8 `.deb` (sem broker de escrita), units endurecidas, nginx loopback, SBOM CycloneDX
 - Revisão de segurança independente: 13 achados corrigidos com testes de regressão (66 testes no total)
 
-## IN PROGRESS
-- Frontend: passada de UX (design system, react-query, dnd-kit, apply seguro) — código-fonte; não compilado
+## INSTALADO (2026-11-21, autorização do owner HS-2/HS-3)
+- Build do frontend como `fwctl-build` (npm --ignore-scripts, nice/ionice/MemoryMax): tsc 0 erros, vitest 23/23, audit 0 high
+- `fw-control` 0.1.3: usuário `fw-control`, units habilitadas (snapshot-helper.socket, collector, history, api), admin bootstrap criado
+- Acesso: `ssh -L 8743:127.0.0.1:8744 <usuario>@<firewall>` → http://127.0.0.1:8743 (sem nginx; a API serve a SPA)
+- Prova pós-instalação: única diferença = listener autorizado `127.0.0.1:8744` (POST-INSTALL-20261121T180210)
 
 ## HARD STOPS (aguardando owner)
 | ID | Pedido | Motivo |
 |---|---|---|
 | HS-1 | Carregar `veth` (LAB funcional local) | v4 §6/§8 |
-| HS-2 | Build do frontend (npm) — off-host ou usuário `fwctl-build` | v4 §13/§14 |
-| HS-3 | Criar usuário `fw-control`, instalar o .deb, primeiro start, listeners 127.0.0.1:8743/8744 | v4 §10 |
+| HS-2 | ~~Build do frontend~~ | **AUTORIZADO e concluído** |
+| HS-3 | ~~Instalar/iniciar~~ | **AUTORIZADO e concluído** (listener único 127.0.0.1:8744) |
 | HS-4 | Probes SD-WAN ativos (tráfego para terceiros) | v4 §10 |
 
 ## EXTERNAL LAB STATUS
 NOT AVAILABLE → QoS, proteção, RFC 9411, SD-WAN real, escala 1000 interfaces: `PENDING_EXTERNAL_LAB`
 
 ## PRODUCTION MUTATIONS
-Firewall/rotas/interfaces/tc/sysctl/VPN/listeners/config manifest: **0** (último compare: NO UNAUTHORIZED CHANGE).
+Firewall/rotas/interfaces/tc/sysctl/VPN/config manifest/módulos: **0**. Listeners: +1 autorizado (127.0.0.1:8744). Ver INC-002 (processo).
 Kernel modules: +5 por autoload (INC-001), inativos. Restarts não autorizados: 0.
 
 ## DECISIONS
