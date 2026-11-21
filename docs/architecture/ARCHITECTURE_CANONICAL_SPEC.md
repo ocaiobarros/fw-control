@@ -1,6 +1,10 @@
 # ARCHITECTURE_CANONICAL_SPEC — FIREWALL CONTROL
 
-Status: v0.1 (fase de desenvolvimento, `ADOPTION_NOT_AUTHORIZED`). Fonte da verdade: **host operacional**.
+Status: v0.2 (Prompt Mestre v6; `ADOPTION_NOT_AUTHORIZED`). Fonte da verdade: **host operacional**.
+
+> Atualização v4/v5: o processo único `fw-control-broker` foi dividido. `fw-control-snapshot-helper` (único com CAP_NET_ADMIN, listagens
+> enumeradas via AF_UNIX), `fw-control-diagnostics` (futuro, CAP_NET_RAW) e `fw-control-broker-write` (**só LAB**, ausente do pacote
+> do firewall real). Novo plano: **NETWORK ORCHESTRATION & SD-WAN** (ver §10). Detalhes: PRIVILEGE-BOUNDARY.md.
 
 ## 1. Planos
 
@@ -83,3 +87,26 @@ Essential telemetry > Analytics > UI enrichment). Ausência de dado = `GAP`, nun
 Global `OPERATIONAL | DEGRADED | CRITICAL`, subsistemas: Data Plane (nft legível, conntrack respondendo, default route),
 Control Plane (API, DB integrity), Observability (collector progredindo), History, Security Plane, Integrations.
 Unidade ativa não conta como saudável: cada check testa a função real.
+
+## 10. NETWORK ORCHESTRATION & SD-WAN PLANE (v5)
+
+| Componente | Arquivo | Função |
+|---|---|---|
+| Modelo canônico | `fwcontrol/network.py` | WanLink (trânsito ≠ blocos roteados), LinkGroup (FAILOVER/LOAD_BALANCE/SDWAN + histerese), Vlan, Trunk, LanNetwork, Bond, ProbeSet (quorum, ≥ 2 alvos), QualityProfile, SdwanPolicy |
+| Motor | `fwcontrol/sdwan.py` | quorum + BLACKHOLE/DNS_DEGRADED, janelas curta/média/longa, EWMA, máquina UP/DEGRADED/DOWN/RECOVERING/QUARANTINED, score 0–100 por perfil, ranking, peso efetivo = capacidade × qualidade × política |
+| Explicador | `explain_steering` | "Por que usou este link?" com razões numéricas, nunca "IA escolheu" |
+| Validação | `validate_network` | IP duplicado, overlap, gateway fora do trânsito, VLAN duplicada, MTU/PPPoE (POTENTIAL_MTU_BLACKHOLE), MSS, conflito DHCP, rp_filter strict + multi-WAN, colisão com Tailscale, caminho de gerência |
+| Plano candidato | `generate_plan` | iproute2/nft gerados por intenção (tabelas 1001+, marks no byte baixo, prioridades 10000+; não colide com Tailscale), **nunca aplicado** |
+| Probes | catálogo `data/probe_catalog.json` | resolvedores públicos documentados; SaaS = NOT_LOADED/NOT_PROBEABLE_DIRECTLY. Probes ativos: **HARD STOP** (tráfego para terceiros) |
+
+Gates de networking independentes: INTERFACE_MANAGEMENT, VLAN_MANAGEMENT, WAN_LINK_MANAGEMENT, LAN_MANAGEMENT, STATIC_ROUTING,
+POLICY_ROUTING, SDWAN_FAILOVER, SDWAN_LOAD_BALANCE, QOS, BONDING, BRIDGING, DHCP_SERVER, IPV6_RA_DHCPV6 — todos `False` em `gate.NETWORK_GATES`.
+ECMP/load balance distribui **fluxos**; não agrega banda de um único fluxo (WAN_BONDING_OVERLAY é feature futura separada).
+LINK FAILOVER ≠ SESSION PRESERVATION (sessões NAT de um link que caiu morrem).
+
+## 11. Apply seguro (v6, UX)
+Estado: PRECHECK → VALIDATING → SIMULATING → MANAGEMENT SAFETY CHECK → BACKUP → STAGING → APPLYING → VERIFYING →
+WAITING_CONFIRMATION → COMMITTED | ROLLING_BACK → RESTORED. Implementado para LAB em `broker_write.LabTransaction`; o watchdog é um
+timer transitório do systemd (`systemd-run --on-active`), independente de API/DB/browser. Lockout analyzer
+(`changes.lockout_analysis`): OK / UNVERIFIED / HIGH_RISK / BLOCK_APPLY sobre o conjunto crítico (cliente web, sessões SSH, gerência configurada).
+Risco: LOW/MEDIUM/HIGH/CRITICAL (`changes.risk`). Motivo obrigatório; four-eyes opcional (`FWC_FOUR_EYES=1`).
