@@ -127,5 +127,5 @@ Referências obsoletas usadas como principal: **0** (verificado por asserção n
 | IEEE 802.1AX/802.3ad | LACP/bonding | - | - |  |  |  | P2 | LACP/bonding | CONDITIONAL | IEEE | não confundir com multi-WAN | network.Bond | - | - | IMPLEMENTED | só modelagem |
 | NIST SP 800-63B | Senhas/MFA | - | - |  |  |  | P0 | Senhas/MFA | APPLICABLE | GUIDANCE | comprimento, blocklist, sem regras de composição | security.check_password_policy | backend/tests/test_api.py | - | TESTED | blocklist local pequena |
 | NIST SP 800-41r1 | Política de firewall | - | - |  |  |  | P1 | Política de firewall | APPLICABLE | GUIDANCE | default deny; gerência não exposta | compiler defaults DROP | - | C-IPV4-02 | OBSERVED_ONLY | - |
-| NIST SP 800-92 | Gestão de logs | - | - |  |  |  | P1 | Gestão de logs | APPLICABLE | GUIDANCE | rate limit de logs | compiler limit+log | - | C-LOG-01 | POTENTIAL_DEVIATION | produção: 1 regra de log sem limit |
+| NIST SP 800-92 | Gestão de logs | - | - |  |  |  | P1 | Gestão de logs | APPLICABLE | GUIDANCE | rate limit de logs | compiler limit+log | - | C-LOG-01 | PASS_OBSERVED | produção: log de drop WAN com limit 10/s (CHG-002) |
 | OWASP ASVS | Segurança web | - | - |  |  |  | P0 | Segurança web | APPLICABLE | GUIDANCE | V2/V3/V4 (auth, sessão, acesso) | api/* | backend/tests/test_api.py | - | IMPLEMENTED | mapeamento detalhado pendente |

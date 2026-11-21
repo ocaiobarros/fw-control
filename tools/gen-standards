@@ -125,7 +125,7 @@ NON_RFC = [
  ("IEEE 802.1AX/802.3ad", "P2", "NETWORK", "LACP/bonding", "CONDITIONAL", "modelo de bond", "IEEE", "não confundir com multi-WAN", "network.Bond", "-", "-", "IMPLEMENTED", "só modelagem"),
  ("NIST SP 800-63B", "P0", "API", "Senhas/MFA", "APPLICABLE", "IAM", "GUIDANCE", "comprimento, blocklist, sem regras de composição", "security.check_password_policy", f"{T}/test_api.py", "-", "TESTED", "blocklist local pequena"),
  ("NIST SP 800-41r1", "P1", "FIREWALL", "Política de firewall", "APPLICABLE", "gerência", "GUIDANCE", "default deny; gerência não exposta", "compiler defaults DROP", "-", "C-IPV4-02", "OBSERVED_ONLY", ""),
- ("NIST SP 800-92", "P1", "LOGGING", "Gestão de logs", "APPLICABLE", "logs de drop", "GUIDANCE", "rate limit de logs", "compiler limit+log", "-", "C-LOG-01", "POTENTIAL_DEVIATION", "produção: 1 regra de log sem limit"),
+ ("NIST SP 800-92", "P1", "LOGGING", "Gestão de logs", "APPLICABLE", "logs de drop", "GUIDANCE", "rate limit de logs", "compiler limit+log", "-", "C-LOG-01", "PASS_OBSERVED", "produção: log de drop WAN com limit 10/s (CHG-002)"),
  ("OWASP ASVS", "P0", "API", "Segurança web", "APPLICABLE", "UI/API", "GUIDANCE", "V2/V3/V4 (auth, sessão, acesso)", "api/*", f"{T}/test_api.py", "-", "IMPLEMENTED", "mapeamento detalhado pendente"),
 ]
 

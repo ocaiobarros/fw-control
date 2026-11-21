@@ -3080,8 +3080,8 @@
    "implementation": "compiler limit+log",
    "test": "-",
    "production_observation": "C-LOG-01",
-   "status": "POTENTIAL_DEVIATION",
-   "notes": "produção: 1 regra de log sem limit"
+   "status": "PASS_OBSERVED",
+   "notes": "produção: log de drop WAN com limit 10/s (CHG-002)"
   },
   {
    "standard": "OWASP ASVS",

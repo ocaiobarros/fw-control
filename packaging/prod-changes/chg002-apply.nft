@@ -1,0 +1,3 @@
+add rule ip mooo_emerg emerg_fwd position 5 ct state invalid counter drop comment "fwc:C-FW-02"
+replace rule ip mooo_input input handle 22 iifname "enp3s0" limit rate 10/second burst 20 packets log prefix "mooo-input-wan-drop " comment "fwc:C-LOG-01"
+add rule ip mooo_input input iifname "enp3s0" counter drop comment "fwc:C-LOG-01-drop"

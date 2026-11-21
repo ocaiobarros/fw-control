@@ -38,7 +38,8 @@
 NOT AVAILABLE → QoS, proteção, RFC 9411, SD-WAN real, escala 1000 interfaces: `PENDING_EXTERNAL_LAB`
 
 ## PRODUCTION MUTATIONS
-Firewall/rotas/interfaces/tc/sysctl/VPN/módulos: **0**. Config manifest: +Caddyfile (bloco fwcontrol) e +unbound fwcontrol.conf,
+Firewall: **1 mudança autorizada** (CHG-002, 20261121T191204: INVALID drop no forward + rate limit no log WAN; ver runbooks/CHG-002-invalid-e-log.md).
+Rotas/interfaces/tc/sysctl/VPN/módulos: **0**. Config manifest: +Caddyfile (bloco fwcontrol) e +unbound fwcontrol.conf,
 autorizados pelo owner (CHG-001, 20261121T190726; reload gracioso do Caddy, registro unbound em runtime sem reload). Listeners: +1 autorizado (127.0.0.1:8744). Ver INC-002 (processo).
 Kernel modules: +5 por autoload (INC-001), inativos. Restarts não autorizados: 0.
 
