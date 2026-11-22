@@ -73,6 +73,7 @@ MIGRATIONS = [
     """
     ALTER TABLE change_requests ADD COLUMN revision INTEGER;
     """,
+    "ALTER TABLE audit ADD COLUMN proxy_ip TEXT"
 ]
 
 

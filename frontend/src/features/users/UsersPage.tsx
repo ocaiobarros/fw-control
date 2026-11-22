@@ -5,7 +5,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useRoles, useUsers } from '../../api/system';
 import type { Roles, User } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
-import { PageHeader } from '../../components/PageHeader';
+import { Users as UsersIcon } from 'lucide-react';
+import { Kpis, PageShell } from '../../ui/page';
 import { Badge, Button, DataTable, Drawer, Input, MultiSelect, QueryView, StatusBadge, useToast } from '../../design-system';
 import { api, isApiError } from '../../lib/api';
 import { when } from '../../lib/format';
@@ -34,13 +35,22 @@ export default function UsersPage() {
     }
   };
   return (
-    <div className="page">
-      <PageHeader title="Usuários" subtitle="Você só gerencia usuários de nível inferior ao seu e nunca concede o que não possui. O último SUPER_ADMIN e a conta break-glass são protegidos."
-        actions={<Button variant="primary" onClick={() => setCreating(true)} disabled={!writable} disabledReason="Requer users.write">+ Usuário</Button>} />
+    <PageShell icon={UsersIcon} title="Usuários" subtitle="Você só gerencia usuários de nível inferior ao seu e nunca concede o que não possui. O último SUPER_ADMIN e a conta break-glass são protegidos."
+      right={<Button variant="primary" onClick={() => setCreating(true)} disabled={!writable} disabledReason="Requer users.write">+ Usuário</Button>}>
+      {users.data && (
+        <Kpis items={[
+          { label: 'Usuários', value: users.data.items.length },
+          { label: 'Ativos', value: users.data.items.filter((u) => !u.disabled).length, sem: 'allow' },
+          { label: 'Sem MFA', value: users.data.items.filter((u) => !u.mfa_enrolled && !u.disabled).length, sem: users.data.items.some((u) => !u.mfa_enrolled && !u.disabled) ? 'alert' : 'allow' },
+          { label: 'Troca de senha pendente', value: users.data.items.filter((u) => u.must_change_password && !u.disabled).length },
+          { label: 'Suspensos', value: users.data.items.filter((u) => u.disabled).length },
+          { label: 'Break-glass', value: users.data.items.filter((u) => u.break_glass).length, sem: 'info' },
+        ]} />
+      )}
       <QueryView q={users} what="listar usuários">
         {(d) => (
-          <DataTable rows={d.items} rowKey={(u) => u.id} onRowClick={writable ? setSel : undefined} columns={[
-            { key: 'u', header: 'Usuário', render: (u) => <strong>{u.username}</strong> },
+          <DataTable rows={d.items} rowKey={(u) => u.id} onRowClick={writable ? setSel : undefined} empty="Nenhum usuário cadastrado além do administrador inicial." columns={[
+            { key: 'u', header: 'Usuário', render: (u) => <span className="font-mono font-semibold text-fg-strong">{u.username}</span> },
             { key: 'n', header: 'Nome', render: (u) => u.display_name || '—' },
             { key: 'r', header: 'Papéis', render: (u) => <div className="chips">{u.roles.map((r) => <Badge key={r} tone="neutral">{r}</Badge>)}</div> },
             { key: 'm', header: 'MFA', render: (u) => <StatusBadge status={u.mfa_enrolled ? 'OK' : 'WARNING'} label={u.mfa_enrolled ? 'TOTP' : 'sem MFA'} /> },
@@ -56,7 +66,7 @@ export default function UsersPage() {
       <Drawer open={!!sel} onClose={() => setSel(null)} title={sel?.username ?? ''}>
         {sel && <EditUser u={sel} grantable={grantable} act={act} close={() => setSel(null)} self={sel.id === me?.user_id} />}
       </Drawer>
-    </div>
+    </PageShell>
   );
 }
 

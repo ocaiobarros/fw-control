@@ -14,7 +14,7 @@ export const useTimeline = (limit = 200, enabled = true) =>
 export const useRoles = () => useQuery({ queryKey: ['roles'], queryFn: () => api<Roles>('/roles'), staleTime: 300_000 });
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api<{ items: User[] }>('/users') });
 
-export interface AuditFilter { limit: number; offset: number; actor?: string; action?: string; result?: string }
+export interface AuditFilter { limit: number; offset: number; actor?: string; action?: string; result?: string; source_ip?: string }
 export const useAudit = (f: AuditFilter) =>
   useQuery({ queryKey: ['audit', f], queryFn: () => api<AuditPage>('/audit', { query: { ...f } }), placeholderData: (p) => p });
 export const useAuditVerify = () => useMutation({ mutationFn: () => api<AuditVerify>('/audit/verify') });

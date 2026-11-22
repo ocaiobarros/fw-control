@@ -1,29 +1,24 @@
 import type { ReactNode } from 'react';
-import { SourceBadge } from '../design-system';
+import { SemBadge } from '../ui/primitives';
 import { GateBadge } from './ObserveBanner';
 
-/** Every operational page states whether it shows OBSERVED or CANDIDATE data and its module gate (§436, §475). */
+/** Cabeçalho legado no padrão 2026: título compacto, linha operacional, fonte do dado (observado/candidato) e gate do módulo. */
 export function PageHeader({ title, subtitle, source, gate, gateLabel, actions }: {
   title: string; subtitle?: ReactNode; source?: 'OBSERVED' | 'CANDIDATE' | 'BOTH'; gate?: string; gateLabel?: string; actions?: ReactNode;
 }) {
   return (
-    <div className="page-head">
-      <div>
-        <div className="row">
-          <h1 style={{ margin: 0 }}>{title}</h1>
-          {source === 'BOTH' ? (
-            <>
-              <SourceBadge source="OBSERVED" />
-              <SourceBadge source="CANDIDATE" />
-            </>
-          ) : source ? (
-            <SourceBadge source={source} />
-          ) : null}
+    <header className="mb-3 flex flex-wrap items-center gap-3">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="m-0 text-[18px] font-semibold tracking-tight text-fg-strong">{title}</h1>
+          {(source === 'OBSERVED' || source === 'BOTH') && <SemBadge sem="inspect">observado</SemBadge>}
+          {(source === 'CANDIDATE' || source === 'BOTH') && <SemBadge sem="candidate">candidato</SemBadge>}
           {gate && <GateBadge gate={gate} label={gateLabel} />}
         </div>
-        {subtitle && <p>{subtitle}</p>}
+        {subtitle && <p className="m-0 mt-0.5 text-[12.5px] text-fg-secondary">{subtitle}</p>}
       </div>
-      {actions && <div className="row">{actions}</div>}
-    </div>
+      <span className="flex-1" />
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </header>
   );
 }

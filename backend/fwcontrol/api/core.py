@@ -71,6 +71,10 @@ class SecurityHeaders(BaseHTTPMiddleware):
 
 TRUSTED_PROXIES = {"127.0.0.1", "::1"}
 
+from contextvars import ContextVar
+# (client_ip_real, proxy_ip) da requisição em curso: a auditoria usa quando o chamador não passou o IP (D-03/D-04)
+REQUEST_NET: ContextVar = ContextVar("fwc_request_net", default=None)
+
 
 def _ip(v: str):
     import ipaddress
@@ -78,6 +82,14 @@ def _ip(v: str):
         return str(ipaddress.ip_address(v.strip()))
     except ValueError:
         return None
+
+
+def proxy_ip(request: Request):
+    """IP do proxy confiável (Caddy/nginx local) quando o IP real veio por X-Real-IP; senão None."""
+    peer = (request.client.host if request.client else None) or ""
+    if peer in TRUSTED_PROXIES and _ip(request.headers.get("x-real-ip", "")):
+        return peer
+    return None
 
 
 def client_ip(request: Request) -> str:
@@ -101,6 +113,7 @@ class Ctx:
         self.roles = sess["roles"]
         self.perms = permissions_for(self.roles)
         self.ip = client_ip(request)
+        self.proxy_ip = proxy_ip(request)
         self.session_id = sess["session_hash"][:12]
 
 

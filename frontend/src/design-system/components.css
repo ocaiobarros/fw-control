@@ -1,11 +1,11 @@
 /* buttons */
-.btn { display: inline-flex; align-items: center; gap: var(--space-2); border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--fg);
+.btn { display: inline-flex; align-items: center; gap: var(--space-2); border: 1px solid var(--border-subtle); background: var(--surface-2); color: var(--fg); border-radius: var(--radius-sm); height: var(--control-h); font-size: var(--fs-md);
   border-radius: var(--radius-md); padding: 7px 14px; font: inherit; font-weight: var(--fw-medium); cursor: pointer;
   transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), border-color var(--dur-fast); }
 .btn:hover:not(:disabled) { background: var(--bg-hover); } .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
-.btn.primary { background: var(--brand); color: var(--brand-fg); border-color: var(--brand); }
-.btn.primary:hover:not(:disabled) { filter: brightness(1.07); background: var(--brand); }
+.btn.primary { background: var(--accent); color: var(--fg-on-accent); border-color: var(--accent); font-weight: var(--fw-medium); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
 .btn.danger { background: var(--crit); color: #fff; border-color: var(--crit); }
 .btn.ghost { background: transparent; border-color: transparent; } .btn.ghost:hover:not(:disabled) { background: var(--bg-hover); }
 .btn.sm { padding: 4px 10px; font-size: var(--fs-sm); } .btn.icon { padding: 6px; width: 32px; height: 32px; justify-content: center; }
@@ -36,7 +36,7 @@
 .badge.observed { color: var(--observed); background: var(--observed-soft); } .badge.candidate { color: var(--candidate); background: var(--candidate-soft); }
 .badge.unknown { color: var(--unknown); background: var(--unknown-soft); } .badge.neutral { color: var(--fg-muted); background: var(--bg-sunken); border-color: var(--border); }
 /* cards */
-.card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); padding: var(--space-4); min-width: 0; }
+.card { background: var(--surface-1); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); box-shadow: none; padding: var(--space-4); min-width: 0; }
 .card.interactive { cursor: pointer; transition: box-shadow var(--dur-base), transform var(--dur-base) var(--ease); }
 .card.interactive:hover { box-shadow: var(--shadow-2); transform: translateY(-1px); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }

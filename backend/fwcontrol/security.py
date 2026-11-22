@@ -134,7 +134,18 @@ class Audit:
         return obj
 
     def write(self, actor, action, result, target=None, before=None, after=None, reason=None, source_ip=None,
-              session=None, approver=None, conn=None):
+              session=None, approver=None, conn=None, proxy_ip=None):
+        net = None
+        try:
+            from .api.core import REQUEST_NET
+            net = REQUEST_NET.get()
+        except ImportError:
+            pass
+        if net and source_ip is None:          # D-04: eventos sem IP explícito herdam o IP real da requisição
+            source_ip = net[0]
+        if net and proxy_ip is None and source_ip == net[0]:
+            proxy_ip = net[1]
+
         def _do(c):
             prev = c.execute("SELECT hash FROM audit ORDER BY id DESC LIMIT 1").fetchone()
             prev_hash = prev[0] if prev else self.GENESIS
@@ -143,10 +154,12 @@ class Audit:
                    "before": json.dumps(self.scrub(before), sort_keys=True, default=str) if before is not None else None,
                    "after": json.dumps(self.scrub(after), sort_keys=True, default=str) if after is not None else None,
                    "result": result, "reason": reason, "approver": approver}
+            if proxy_ip:                       # só entra no hash quando presente: registros antigos continuam verificando
+                rec["proxy_ip"] = proxy_ip
             h = sha256(prev_hash + json.dumps(rec, sort_keys=True))
-            c.execute("INSERT INTO audit (ts,actor,source_ip,session,action,target,before,after,result,reason,approver,"
+            c.execute("INSERT INTO audit (ts,actor,source_ip,session,action,target,before,after,result,reason,approver,proxy_ip,"
                       "prev_hash,hash) VALUES (:ts,:actor,:source_ip,:session,:action,:target,:before,:after,:result,"
-                      ":reason,:approver,:p,:h)", {**rec, "p": prev_hash, "h": h})
+                      ":reason,:approver,:proxy_ip,:p,:h)", {"proxy_ip": None, **rec, "p": prev_hash, "h": h})
         if conn is not None:
             _do(conn)
         else:
@@ -162,6 +175,8 @@ class Audit:
         for r in c.execute("SELECT * FROM audit WHERE id > ? ORDER BY id LIMIT 5000", (last_id,)):
             rec = {k: r[k] for k in ("ts", "actor", "source_ip", "session", "action", "target", "before", "after",
                                      "result", "reason", "approver")}
+            if "proxy_ip" in r.keys() and r["proxy_ip"]:
+                rec["proxy_ip"] = r["proxy_ip"]
             if r["prev_hash"] != prev or sha256(prev + json.dumps(rec, sort_keys=True)) != r["hash"]:
                 return {"ok": False, "broken_at": r["id"], "checked": n}
             last_id, prev, n = r["id"], r["hash"], n + 1
@@ -175,6 +190,8 @@ class Audit:
         for r in self.db.conn().execute("SELECT * FROM audit ORDER BY id"):
             rec = {k: r[k] for k in ("ts", "actor", "source_ip", "session", "action", "target", "before", "after",
                                      "result", "reason", "approver")}
+            if "proxy_ip" in r.keys() and r["proxy_ip"]:
+                rec["proxy_ip"] = r["proxy_ip"]
             if r["prev_hash"] != prev or sha256(prev + json.dumps(rec, sort_keys=True)) != r["hash"]:
                 return {"ok": False, "broken_at": r["id"], "checked": n}
             prev, n = r["hash"], n + 1

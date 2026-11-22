@@ -106,6 +106,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.middleware("http")
     async def rate_limit(request: Request, call_next):
         ip = client_ip(request)
+        from .core import REQUEST_NET, proxy_ip as _pip
+        REQUEST_NET.set((ip, _pip(request)))
         if request.url.path.startswith(("/api/v1/auth/login", "/api/v1/auth/reauth")):
             # per-IP bucket + global bucket: behind the SSH tunnel every client is 127.0.0.1, so the per-account lockout
             # (security.Identity) is the main brute-force control; the global bucket caps total KDF load.
@@ -271,17 +273,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     # ------------------------------------------------------------------ audit
     @app.get("/api/v1/audit")
     def audit(limit: int = 100, offset: int = 0, actor: Optional[str] = None, action: Optional[str] = None,
-              result: Optional[str] = None, ctx: Ctx = Depends(perm("audit.read"))):
+              result: Optional[str] = None, source_ip: Optional[str] = None, ctx: Ctx = Depends(perm("audit.read"))):
         limit = max(1, min(limit, 500))
         where, args = [], []
-        for col, val in (("actor", actor), ("action", action), ("result", result)):
+        for col, val in (("actor", actor), ("action", action), ("result", result), ("source_ip", source_ip)):
             if val:
                 where.append(f"{col} LIKE ?")
                 args.append(val.replace("%", "") + "%")
         w = ("WHERE " + " AND ".join(where)) if where else ""
         c = st.db.conn()
         total = c.execute(f"SELECT count(*) FROM audit {w}", args).fetchone()[0]
-        rows = c.execute(f"SELECT id,ts,actor,source_ip,session,action,target,before,after,result,reason,approver FROM audit {w} "
+        rows = c.execute(f"SELECT id,ts,actor,source_ip,proxy_ip,session,action,target,before,after,result,reason,approver FROM audit {w} "
                          f"ORDER BY id DESC LIMIT ? OFFSET ?", args + [limit, max(0, offset)])
         return {"total": total, "items": [dict(r) for r in rows]}
 

@@ -128,7 +128,7 @@ export interface User {
   id: string; username: string; display_name: string; roles: string[]; disabled: boolean; expires_at: string | null;
   mfa_enrolled: boolean; must_change_password: boolean; break_glass: boolean; created_at: string; updated_at: string;
 }
-export interface AuditItem { id: number; ts: string; actor: string; source_ip: string | null; session: string | null; action: string; target: string | null; before: string | null; after: string | null; result: string; reason: string | null; approver: string | null }
+export interface AuditItem { id: number; ts: string; actor: string; source_ip: string | null; proxy_ip?: string | null; session: string | null; action: string; target: string | null; before: string | null; after: string | null; result: string; reason: string | null; approver: string | null }
 export interface AuditPage { total: number; items: AuditItem[] }
 export interface AuditVerify { ok: boolean; checked: number; head?: string; broken_at?: number; note: string }
 
