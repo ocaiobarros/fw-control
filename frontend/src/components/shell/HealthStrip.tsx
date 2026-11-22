@@ -25,7 +25,7 @@ export function HealthStrip({ compact = false }: { compact?: boolean }) {
         return (
           <RPopover.Root key={d.id}>
             <RPopover.Trigger
-              className="group flex h-7 items-center gap-2 rounded-md px-2 text-left transition-colors duration-[var(--dur-micro)] hover:bg-[var(--hover)] data-[state=open]:bg-[var(--active)]"
+              className="group flex h-7 items-center gap-1.5 rounded-md px-1.5 text-left transition-colors duration-[var(--dur-micro)] hover:bg-[var(--hover)] data-[state=open]:bg-[var(--active)]"
               aria-label={`${d.label}: ${state}`}
             >
               <StatusDot sem={sem} live={sem !== 'allow' && sem !== 'unknown'} />

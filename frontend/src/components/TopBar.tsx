@@ -22,11 +22,11 @@ export function TopBar({ onPalette, onMenu }: { onPalette: () => void; onMenu?: 
       {/* hostname: nunca desaparece; truncado visualmente com o nome completo no tooltip */}
       <Tip content={host ? `Host gerenciado: ${host}${info.data?.node_id && info.data.node_id !== host ? ` (nó ${info.data.node_id})` : ''}` : 'Hostname ainda não carregado'}>
         <span className="flex min-w-0 max-w-[240px] shrink-0 items-center gap-2 rounded-md px-1.5 py-1">
-          <span className="hidden font-mono text-[10px] uppercase tracking-[0.12em] text-fg-tertiary sm:inline">host</span>
+          <span className="hidden font-mono text-[10px] uppercase tracking-[0.12em] text-fg-tertiary 2xl:inline">host</span>
           <span className="truncate font-mono text-[12.5px] font-medium text-fg-strong">{host ?? 'UNKNOWN'}</span>
         </span>
       </Tip>
-      <span className="hidden h-5 w-px bg-[var(--border-subtle)] md:block" />
+      <span className="hidden h-5 w-px bg-[var(--border-subtle)] 2xl:block" />
       <span className="hidden min-w-0 md:flex"><HealthStrip /></span>
       <span className="min-w-2 flex-1" />
       <Tip content="ADOPTION_NOT_AUTHORIZED: o produto apenas observa. Nenhuma alteração é aplicada ao firewall.">

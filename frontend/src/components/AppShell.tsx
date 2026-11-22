@@ -73,7 +73,7 @@ export function AppShell() {
             <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
-                  key={loc.pathname}
+                  key={loc.pathname.split('/')[1] ?? ''}
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}

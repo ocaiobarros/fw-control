@@ -8,11 +8,13 @@ def test_ops_are_enumerated_and_read_only():
     forbidden = ("-f", "flush", "add", "del", "delete", "replace", "-F", "-D", "-w", "set", "restart", "stop", "start")
     for op, argv in sh.OPS.items():
         assert not any(a in forbidden for a in argv), op
-        assert argv[0] in ("nft", "ip", "tc", "conntrack", "bpftool", "systemctl", "sysctl", "cat", "ss")
+        assert argv[0] in ("nft", "ip", "tc", "conntrack", "bpftool", "systemctl", "sysctl", "cat", "ss", "openssl")
+        if argv[0] == "openssl":
+            assert "-noout" in argv and "-out" not in argv and not any("private" in a or a.endswith(".key") for a in argv)
         if argv[0] == "systemctl":
             assert argv[1] == "is-active"
         if argv[0] == "cat":
-            assert argv[1] in ("/run/openvpn-server/status-infra.log", "/etc/openvpn/infra-pki/index.txt", "/proc/modules")
+            assert argv[1] in ("/run/openvpn-server/status-infra.log", "/etc/openvpn/infra-pki/index.txt", "/proc/modules", "/etc/openvpn/server/infra.conf")
 
 
 def _serve(tmp_path, allowed):

@@ -55,7 +55,7 @@ export function SemBadge({ sem, children, className, title }: { sem: Sem; childr
   return (
     <span
       title={title}
-      className={cn('inline-flex h-5 items-center gap-1 rounded-[5px] px-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-wide', TXT[sem], className)}
+      className={cn('inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-[5px] px-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-wide', TXT[sem], className)}
       style={{ background: `var(--${sem}-bg)`, boxShadow: `inset 0 0 0 1px var(--${sem}-line)` }}
     >
       {children}

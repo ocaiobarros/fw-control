@@ -89,7 +89,7 @@ export interface Ownership { source: Source; classification: string; conflict: s
 export interface Drift { source: Source; collected_at?: string; state: 'IN_SYNC' | 'DRIFT_DETECTED' | 'UNKNOWN'; current_sha256?: string; baseline_sha256?: string }
 export interface VpnClient { common_name: string; real_address: string; virtual_address: string; bytes_received: number; bytes_sent: number; connected_since: string; cipher: string | null }
 export interface VpnCert { common_name: string; status: string; expires: string | null; revoked_at: string | null; serial: string }
-export interface ObservedVpn { source: Source; collected_at?: string; openvpn: { clients: VpnClient[]; certificates: VpnCert[] }; procedure: string; gate: string }
+export interface ObservedVpn { source: Source; collected_at?: string; view?: VpnFullView; openvpn: { clients: VpnClient[]; certificates: VpnCert[] }; procedure: string; gate: string }
 export interface ExplainStep { table: string; chain: string; handle: number | null; rule: string; owner: string; result: string; detail: string }
 export interface ExplainChain { base_chain: string; priority: number; owner: string; verdict: string; steps: ExplainStep[] }
 export interface ExplainStage {
@@ -258,3 +258,37 @@ export type ApplyState =
   | 'VERIFYING' | 'WAITING_CONFIRMATION' | 'COMMITTED' | 'ROLLING_BACK' | 'RESTORED' | 'FAILED';
 export interface ApplyTimelineEntry { ts: number | string; state: ApplyState; ok: boolean; detail: string }
 export interface ApplyResponse { tx?: string; result: string; stage?: string; rollback_in_s?: number; watchdog?: string; timeline?: ApplyTimelineEntry[] }
+
+/* ------------------------------------------------------------------ firewall (visão operacional observada) */
+export type FwKind = 'filter' | 'nat' | 'mangle' | 'raw';
+export interface FwRule {
+  id: string; order: number; chain_rank: number; kind: FwKind; family: string; table: string; chain: string; hook: string | null;
+  base_chain: boolean; handle: number | null; action: string; target: string | null; rate_limited: boolean; logs: boolean;
+  proto: string | null; src: string[]; sport: string[]; dst: string[]; dport: string[]; iif: string[]; oif: string[]; ct_state: string[]; other: string[];
+  nat: { type: string; to_addr: string | null; to_port: string | null } | null;
+  packets: number | null; bytes: number | null; counter_present: boolean; comment: string | null;
+  status: 'MANAGED_CANDIDATE' | 'OPAQUE_UNMANAGED'; confidence: number; unsupported: string[]; manager: string; owner: string; raw: string;
+}
+export interface FwChain {
+  rank: number; family: string; table: string; chain: string; hook: string | null; type: string | null; prio: number | null; policy: string | null;
+  manager: string; owner: string; rules: number; kind: FwKind; referenced_by: string[];
+}
+export interface FwPolicy { hook: 'input' | 'forward' | 'output'; effective: 'ACCEPT' | 'DROP'; implicit: boolean; chains: { family: string; table: string; chain: string; prio: number | null; policy: string | null; manager: string }[] }
+export interface FwSet { family: string; table: string; name: string; type: string | string[] | null; flags: string[]; timeout: number | null; elements: string[]; count: number; manager: string }
+export interface FirewallView {
+  source: Source; collected_at: string | null; mode: string; chains: FwChain[]; rules: FwRule[]; policies: FwPolicy[]; sets: FwSet[]; interfaces: string[];
+  summary: { tables: number; rules: number; opaque: number; ownership: string; conflict: string | null; owners: string[]; raw_tables: number };
+}
+
+/* ------------------------------------------------------------------ VPN (OpenVPN observada, metadados públicos) */
+export interface VpnSession { common_name: string; real_address: string; virtual_address: string; bytes_received: number; bytes_sent: number; connected_since: string; cipher: string | null }
+export interface VpnCertView { common_name: string; serial: string; status: 'VALID' | 'EXPIRING' | 'EXPIRED' | 'REVOKED'; expires: string | null; revoked_at: string | null; days_left: number | null; in_crl: boolean | null; usage: 'client' | 'server'; crl_reason: string | null; issuer: string | null }
+export interface VpnClientView { common_name: string; serial: string; certificate_status: string; status: 'ACTIVE' | 'OFFLINE' | 'REVOKED' | 'EXPIRED' | 'EXPIRING'; expires: string | null; days_left: number | null; revoked_at: string | null; sessions: VpnSession[]; issued: string | null; last_connection: string | null }
+export interface X509Meta { subject: string | null; issuer: string | null; serial: string | null; not_before: string | null; not_after: string | null; signature_algorithm: string | null; public_key_algorithm: string | null; key_bits: number | null; curve: string | null; is_ca: boolean; key_usage: string | null; fingerprint_sha256: string | null }
+export interface CrlMeta { issuer: string | null; last_update: string | null; next_update: string | null; crl_number: string | null; revoked: { serial: string; revoked_at: string | null; reason: string | null }[] }
+export interface VpnServerMeta { directives: { name: string; value: string }[]; secrets_present: string[]; port: string | null; proto: string | null; dev: string | null; topology: string | null; network: string | null; pushed_routes: string[]; pushed_dns: string[]; redirect_gateway: boolean; data_ciphers: string[]; tls_version_min: string | null; max_clients: string | null; management: string | null; crl_verify: boolean }
+export interface VpnFullView {
+  unit_state: string | null; server: VpnServerMeta | null; server_certificate_cn: string | null; ca: X509Meta | null; crl: CrlMeta | null;
+  sessions: VpnSession[] | null; clients: VpnClientView[]; certificates: VpnCertView[]; revocations: { common_name: string; serial: string; revoked_at: string | null; reason: string | null; in_crl: boolean | null }[];
+  pki: { ca_days_left: number | null; crl_days_left: number | null; valid: number; expiring: number; expired: number; revoked: number; revoked_missing_from_crl: string[] }; expiring_threshold_days: number;
+}

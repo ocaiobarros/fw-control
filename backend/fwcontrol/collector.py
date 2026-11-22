@@ -154,6 +154,10 @@ class Collector:
         try:
             self.write("openvpn_status", parse_openvpn_status(ro_op("openvpn.status")))
             self.write("openvpn_index", parse_easyrsa_index(ro_op("openvpn.index")))
+            from .vpn_view import parse_crl_text, parse_x509_text, sanitize_server_conf
+            self.write("openvpn_server", sanitize_server_conf(ro_op("openvpn.conf")))   # texto bruto nunca é gravado
+            self.write("openvpn_ca", parse_x509_text(ro_op("openvpn.ca")))
+            self.write("openvpn_crl", parse_crl_text(ro_op("openvpn.crl")))
         except (RuntimeError, OSError) as e:
             self.j.append("collector.error", {"op": "openvpn", "error": str(e)[:200]})
         units = ro_op("units").split()
@@ -233,6 +237,7 @@ def parse_easyrsa_index(text: str) -> list:
         cn = re.search(r"CN=([^/]+)", f[5])
         out.append({"status": {"V": "VALID", "R": "REVOKED", "E": "EXPIRED"}.get(f[0], f[0]),
                     "expires": _asn1(f[1]), "revoked_at": _asn1(f[2].split(",")[0]) if f[2] else None,
+                    "revocation_reason": f[2].split(",")[1] if f[2] and "," in f[2] else None,
                     "serial": f[3], "common_name": cn.group(1) if cn else f[5]})
     return out
 

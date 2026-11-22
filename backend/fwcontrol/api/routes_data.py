@@ -239,6 +239,17 @@ def register(app, st, ready, perm):
         return {"source": "OBSERVED", "collected_at": o.collected_at("conntrack"), "total": len(items), "accounting": _acct(),
                 "items": items[offset:offset + limit], "note": "amostra do snapshot (cadência lenta, limitada); UDP não tem estado TCP"}
 
+    @app.get("/api/v1/observed/firewall")
+    def firewall_view(ctx: Ctx = Depends(perm("policy.read"))):
+        """Visão operacional (ordem de avaliação, decomposição humana, políticas efetivas, sets). Somente leitura."""
+        rs = o.ruleset()
+        if rs is None:
+            raise Problem(503, "NOT_OBSERVED", "Ruleset ainda não coletado", "collector não produziu 'nft' (ausente ≠ vazio)")
+        from ..rules_view import build
+        at = o.collected_at("nft")
+        data = _cached(st, f"fwview:{at}", 300, lambda: build(rs))
+        return {"source": "OBSERVED", "collected_at": at, "mode": "OBSERVE_ONLY", **data}
+
     @app.get("/api/v1/observed/ownership")
     def ownership(ctx: Ctx = Depends(perm("policy.read"))):
         rs = o.ruleset()
@@ -255,7 +266,11 @@ def register(app, st, ready, perm):
 
     @app.get("/api/v1/observed/vpn")
     def vpn(ctx: Ctx = Depends(perm("vpn.read"))):
-        return {"source": "OBSERVED", "collected_at": o.collected_at("openvpn_status"),
+        from ..vpn_view import build as vpn_build
+        full = vpn_build(o.data("openvpn_status"), o.data("openvpn_index"), o.data("openvpn_ca"), o.data("openvpn_crl"),
+                         o.data("openvpn_server"), (o.data("services") or {}).get("openvpn-server@infra.service"))
+        return {"source": "OBSERVED", "collected_at": o.collected_at("openvpn_status"), "view": full,
+                "collected": {k: o.collected_at(k) for k in ("openvpn_status", "openvpn_index", "openvpn_ca", "openvpn_crl", "openvpn_server")},
                 "openvpn": {"clients": (o.data("openvpn_status") or {}).get("clients", []),
                             "certificates": o.data("openvpn_index", [])},
                 "procedure": "mooo-vpn (easy-rsa 3, PKI /etc/openvpn/infra-pki)", "gate": "VPN_CLIENT_LIFECYCLE=NOT_AUTHORIZED"}

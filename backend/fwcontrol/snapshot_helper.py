@@ -40,6 +40,10 @@ OPS = {
                "net.netfilter.nf_conntrack_acct"],
     "openvpn.status": ["cat", "/run/openvpn-server/status-infra.log"],
     "openvpn.index": ["cat", "/etc/openvpn/infra-pki/index.txt"],
+    # metadados PÚBLICOS (sempre -noout; nunca chave privada). Config do servidor é sanitizada no coletor (allowlist).
+    "openvpn.conf": ["cat", "/etc/openvpn/server/infra.conf"],
+    "openvpn.ca": ["openssl", "x509", "-in", "/etc/openvpn/infra-pki/ca.crt", "-noout", "-text", "-fingerprint", "-sha256"],
+    "openvpn.crl": ["openssl", "crl", "-in", "/etc/openvpn/server/infra-crl.pem", "-noout", "-text"],
     "modules": ["cat", "/proc/modules"],
     "ssh.sessions": ["ss", "-Htn", "state", "established", "( sport = :22 )"],
 }
