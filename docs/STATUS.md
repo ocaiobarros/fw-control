@@ -2,7 +2,7 @@
 
 > Leia este arquivo primeiro. Prompt vigente: `docs/prompts/FIREWALL_CONTROL_ENTERPRISE_PROMPT_v6.md`.
 
-**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign visual 2026 — fw-control **0.1.5 INSTALADO** (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**13/80 PASS**)
+**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign visual 2026 — fw-control **0.1.6 INSTALADO** (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**13/80 PASS**)
 **PRODUCT MODE:** OBSERVE_ONLY · **GATE:** ADOPTION_NOT_AUTHORIZED (todos os gates de firewall e networking fechados)
 
 ## DONE

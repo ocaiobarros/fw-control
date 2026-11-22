@@ -140,7 +140,7 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| P2-01 | Hostname completo + tooltip (72) | PARTIAL | source: hostname real + tooltip com node_id; 0.1.5 instalada ainda trunca em "fw…" (corrigido em iter3, não empacotado) | empacotar |
+| P2-01 | Hostname completo + tooltip (72) | PASS | 0.1.6 instalada: hostname completo "fw-inframais" + tooltip com node_id; browser 20261121-v0.1.6 | – |
 | P2-02 | Usuário truncado + tooltip (73) | PASS | TopBar truncate + title/tooltip; visto no browser instalado | – |
 | P2-03 | Empty states com motivo + próximo passo (74) | PARTIAL | ver lista do agente (DataTable.tsx:13 genérico) | revisar |
 | P2-04 | Sem "sem dados"/"Nenhum registro" genérico (75) | PARTIAL | format.ts:2, pt-BR.ts:8, DataTable.tsx:13 … | trocar por textos específicos |
