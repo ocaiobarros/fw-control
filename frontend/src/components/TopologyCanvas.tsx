@@ -62,9 +62,9 @@ export function TopologyCanvas({ id, nodes, edges, height = 520, onSelect }: {
         const w = e.bps === null ? 1.5 : Math.min(8, 1.5 + Math.log10(Math.max(1, e.bps)) / 1.5);
         return {
           id: e.id, source: e.source, target: e.target, animated: animate && !!e.pps && e.pps > 0,
-          label: e.bps === null ? 'sem dados' : `${bits(e.bps)} · ${rate(e.pps)}${e.drops ? ` · ${e.drops} drops` : ''}`,
+          label: e.bps === null ? undefined : `${bits(e.bps)} · ${rate(e.pps)}${e.drops ? ` · ${e.drops} drops` : ''}`,
           style: { stroke: bad ? 'var(--crit)' : e.health === 'UNKNOWN' ? 'var(--unknown)' : 'var(--chart-1)', strokeWidth: w, strokeDasharray: e.bps === null ? '4 4' : undefined },
-          labelStyle: { fill: 'var(--fg-muted)', fontSize: 10 },
+          labelStyle: { fill: 'var(--fg-secondary)', fontSize: 10, fontFamily: 'var(--font-mono)' },
           markerEnd: { type: MarkerType.ArrowClosed },
         };
       }),
