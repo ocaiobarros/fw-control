@@ -4,7 +4,8 @@ import { useSessions, type SessionFilter } from '../../api/observed';
 import type { Session } from '../../api/types';
 import { PageHeader } from '../../components/PageHeader';
 import { Badge, Button, DataTable, Drawer, Input, QueryView, Select, StatusBadge } from '../../design-system';
-import { ago, bytes, num } from '../../lib/format';
+import { ago, ctBytes, num } from '../../lib/format';
+import { AccountingNotice } from '../../components/AccountingNotice';
 import { load, save } from '../../lib/storage';
 
 const PAGE = 200;
@@ -32,6 +33,7 @@ export default function SessionsPage() {
       <QueryView q={q} what="ler sessões">
         {(d) => (
           <div className="col">
+            <AccountingNotice accounting={d.accounting} />
             <div className="row between small muted">
               <span>{num(d.total)} sessões no snapshot · coletado {ago(d.collected_at)}</span>
               <span className="row">
@@ -51,7 +53,7 @@ export default function SessionsPage() {
                 { key: 'd', header: 'Destino', render: (r) => <code>{r.dst}{r.dport ? `:${r.dport}` : ''}</code> },
                 { key: 'st', header: 'Estado', render: (r) => (r.state ? <StatusBadge status={r.state === 'ESTABLISHED' ? 'OK' : 'UNKNOWN'} label={r.state} /> : <Badge tone="neutral">fluxo {r.flow_state}</Badge>) },
                 { key: 'n', header: 'NAT', render: (r) => (r.nat ? <Badge tone="info">{r.nat.type} → {r.nat.to}</Badge> : '—') },
-                { key: 'b', header: 'Bytes', render: (r) => bytes(r.bytes) },
+                { key: 'b', header: 'Bytes', render: (r) => ctBytes(r.bytes) },
                 { key: 't', header: 'Timeout', render: (r) => `${r.timeout}s` },
               ]}
             />
@@ -65,7 +67,7 @@ export default function SessionsPage() {
             <div><dt className="muted">Tupla de resposta</dt><dd className="mono">{sel.reply.src}:{sel.reply.sport ?? '-'} → {sel.reply.dst}:{sel.reply.dport ?? '-'}</dd></div>
             <div><dt className="muted">NAT</dt><dd>{sel.nat ? `${sel.nat.type} → ${sel.nat.to}` : 'sem tradução'}</dd></div>
             <div><dt className="muted">Estado</dt><dd>{sel.state ?? `fluxo ${sel.flow_state} (sem estado TCP)`}</dd></div>
-            <div><dt className="muted">Pacotes / bytes</dt><dd>{num(sel.packets)} / {bytes(sel.bytes)}</dd></div>
+            <div><dt className="muted">Pacotes / bytes</dt><dd>{sel.packets == null ? 'N/A' : num(sel.packets)} / {ctBytes(sel.bytes)}</dd></div>
             <div><dt className="muted">Timeout restante</dt><dd>{sel.timeout}s</dd></div>
             <div><dt className="muted">Mark</dt><dd className="mono">{sel.mark ?? '—'}</dd></div>
             <div className="callout info">Rota/política/WAN por sessão: use Firewall → “Por que passou/bloqueou?” com esta tupla.</div>

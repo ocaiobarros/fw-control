@@ -73,10 +73,16 @@ export interface ObservedRuleset { source: Source; collected_at?: string; tables
 export interface ObservedNat { table: string; family: string; chain: string; hook: string | null; prio: number | null; kind: string; match: string; translate: Record<string, unknown>; owner: string; status: string; packets: number | null }
 export interface Session {
   family: string; protocol: string; timeout: number; state: string | null; flow_state: string;
-  src: string; dst: string; sport: string | null; dport: string | null; packets: number; bytes: number;
+  src: string; dst: string; sport: string | null; dport: string | null; packets: number | null; bytes: number | null;
   reply: { src?: string; dst?: string; sport?: string; dport?: string }; nat: { type: string; to: string } | null; mark?: string | null;
 }
-export interface Sessions extends Observed<Session> { total: number; note?: string }
+export interface Sessions extends Observed<Session> { total: number; note?: string; accounting?: Accounting }
+/** nf_conntrack_acct: OFF/UNKNOWN => bytes NOT AVAILABLE (null), nunca 0. */
+export interface Accounting {
+  state: 'ON' | 'OFF' | 'UNKNOWN'; source: string; sysctl_value: string | null; bytes_available: boolean; sessions_available: boolean;
+  flows_with_counters: number; flows_sampled: number; message: string | null;
+}
+export interface RankMeta { metric_requested: 'sessions' | 'bytes'; metric: 'sessions' | 'bytes'; metrics_available: ('sessions' | 'bytes')[]; accounting: Accounting; warning: string | null }
 export interface Ownership { source: Source; classification: string; conflict: string | null; managers: string[]; shared_hooks: Record<string, string[]>; dormant: string[] }
 export interface Drift { source: Source; collected_at?: string; state: 'IN_SYNC' | 'DRIFT_DETECTED' | 'UNKNOWN'; current_sha256?: string; baseline_sha256?: string }
 export interface VpnClient { common_name: string; real_address: string; virtual_address: string; bytes_received: number; bytes_sent: number; connected_since: string; cipher: string | null }
@@ -89,9 +95,10 @@ export interface ExplainStage {
   chains?: ExplainChain[]; decision?: string; route?: Record<string, unknown> | null; trace?: string[];
 }
 export interface ProdExplain { source: Source; kernel_touched: false; final: string; uncertain: boolean; egress?: string; dnat?: string; snat?: string; stages: ExplainStage[] }
-export interface TopKey { key: string; sessions: number; bytes: number }
-export interface AsnRow { asn: number; org: string; country: string; sessions: number; bytes: number }
-export interface GeoRow { country: string; sessions: number; bytes: number; allow?: number; block?: number; threat?: number }
+export interface TopKey { key: string; sessions: number; bytes: number | null }
+export interface TopResp extends RankMeta { by: string; collected_at?: string; items: TopKey[] }
+export interface AsnRow { asn: number; org: string; country: string; sessions: number; bytes: number | null }
+export interface GeoRow { country: string; sessions: number; bytes: number | null; allow?: number; block?: number; threat?: number }
 export interface TopologyNodeT { id: string; type: string; label: string; data: Record<string, unknown> }
 export interface TopologyEdgeT { id: string; source: string; target: string; data: { bps: number | null; pps: number | null; drops: number | null; health: string; sessions?: number | null } }
 export interface Topology { source: Source; nodes: TopologyNodeT[]; edges: TopologyEdgeT[] }

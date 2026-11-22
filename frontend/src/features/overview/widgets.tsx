@@ -107,7 +107,16 @@ function Top({ by }: { by: 'src' | 'dst' }) {
   const q = useTop(by);
   return (
     <QueryView q={q} what="calcular top">
-      {(d) => (d.items.length ? <BarList items={d.items.slice(0, 8).map((i) => ({ key: i.key, value: i.bytes, label: `${i.key} (${i.sessions})` }))} format={bytes} /> : <Unknown />)}
+      {(d) =>
+        d.items.length ? (
+          <div className="col">
+            {!d.accounting.bytes_available && <span className="muted small" title={d.warning ?? ''}>Por sessões · bytes N/A (conntrack sem contabilização)</span>}
+            <BarList items={d.items.slice(0, 8).map((i) => ({ key: i.key, value: i.sessions, label: `${i.key} (${num(i.sessions)} sessões)` }))} format={num} />
+          </div>
+        ) : (
+          <Unknown text="nenhuma sessão na amostra mais recente" />
+        )
+      }
     </QueryView>
   );
 }

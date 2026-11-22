@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type {
   AsnRow, ComplianceObs, Drift, GeoRow, NetworkOwnership, Observed, ObservedInterface, ObservedNat, ObservedRoutes, ObservedRuleset,
-  ObservedVpn, Ownership, ProbeCatalog, ProdExplain, Sessions, StandardRow, TopKey, Topology, VpnDryRun,
+  ObservedVpn, Ownership, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
 } from './types';
 
 const live = { refetchInterval: 10_000 };
@@ -19,11 +19,11 @@ export const useProbeCatalog = () => useQuery({ queryKey: ['net', 'catalog'], qu
 export const useCompliance = () => useQuery({ queryKey: ['compliance', 'obs'], queryFn: () => api<{ items: ComplianceObs[] }>('/compliance/observations'), staleTime: 60_000 });
 export const useMatrix = () =>
   useQuery({ queryKey: ['compliance', 'matrix'], queryFn: () => api<{ verified_at: string; statement: string; items: StandardRow[] }>('/compliance/matrix'), staleTime: 600_000 });
-export const useTop = (by: 'src' | 'dst' | 'dport' | 'protocol') =>
-  useQuery({ queryKey: ['intel', 'top', by], queryFn: () => api<{ items: TopKey[] }>('/intel/top', { query: { by } }), ...live });
-export const useAsn = () => useQuery({ queryKey: ['intel', 'asn'], queryFn: () => api<{ dataset: string; items: AsnRow[]; note?: string }>('/intel/asn'), staleTime: 30_000 });
+export const useTop = (by: 'src' | 'dst' | 'dport' | 'protocol', metric: 'sessions' | 'bytes' = 'sessions') =>
+  useQuery({ queryKey: ['intel', 'top', by, metric], queryFn: () => api<TopResp>('/intel/top', { query: { by, metric } }), ...live });
+export const useAsn = () => useQuery({ queryKey: ['intel', 'asn'], queryFn: () => api<{ dataset: string; items: AsnRow[]; note?: string } & Partial<RankMeta>>('/intel/asn'), staleTime: 30_000 });
 export const useGeo = () =>
-  useQuery({ queryKey: ['intel', 'geo'], queryFn: () => api<{ approximate: boolean; dataset: string; modes_available?: string[]; items: GeoRow[] }>('/intel/geo'), staleTime: 30_000 });
+  useQuery({ queryKey: ['intel', 'geo'], queryFn: () => api<{ approximate: boolean; dataset: string; modes_available?: string[]; items: GeoRow[] } & Partial<RankMeta>>('/intel/geo'), staleTime: 30_000 });
 
 export interface SessionFilter { limit: number; offset: number; q?: string; protocol?: string; nat?: boolean }
 export const useSessions = (f: SessionFilter) =>

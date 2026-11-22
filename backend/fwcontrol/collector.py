@@ -15,6 +15,7 @@ import time
 from typing import List
 
 from . import timeutil
+from .accounting import accounting_state, aggregate
 from .journal import Journal
 
 # The collector holds NO privileges: every read goes through fw-control-snapshot-helper (enumerated ops).
@@ -23,7 +24,18 @@ from .snapshot_helper import OPS, client, run_op
 
 CONNTRACK_MAX_LINES = 20000
 UNITS = OPS["units"][2:]
-SYSCTLS = OPS["sysctl"][2:]
+SYSCTLS = OPS["sysctl"][1:]
+
+
+def parse_sysctl(text: str) -> dict:
+    """`sysctl k1 k2 ...` prints `key = value`; keyed parsing so a missing key never shifts the others."""
+    out = {}
+    for line in text.splitlines():
+        if " = " in line:
+            k, v = line.split(" = ", 1)
+            if k.strip() in SYSCTLS:
+                out[k.strip()] = v.strip()
+    return out
 
 
 def ro_op(op: str) -> str:
@@ -33,6 +45,12 @@ def ro_op(op: str) -> str:
     if not res.get("ok"):
         raise RuntimeError(f"snapshot op {op} failed: {res.get('error') or res.get('rc')}")
     return res["stdout"]
+
+
+def _sum_counter(orig: dict, reply: dict, key: str):
+    if key not in orig and key not in reply:
+        return None
+    return int(orig.get(key, 0)) + int(reply.get(key, 0))
 
 
 CT_RE = re.compile(r"^(ipv4|ipv6)\s+\d+\s+(\w+)\s+(\d+)\s+(\d+)\s+(.*)$")
@@ -74,8 +92,9 @@ def parse_conntrack(text: str, limit=CONNTRACK_MAX_LINES) -> list:
                     "state": state if proto == "tcp" else None,  # RFC 768: no "connection state" for UDP
                     "flow_state": "ASSURED" if "ASSURED" in flags else "UNREPLIED" if "UNREPLIED" in flags else "SEEN",
                     "src": orig.get("src"), "dst": orig.get("dst"), "sport": orig.get("sport"), "dport": orig.get("dport"),
-                    "packets": int(orig.get("packets", 0)) + int(reply.get("packets", 0)),
-                    "bytes": int(orig.get("bytes", 0)) + int(reply.get("bytes", 0)),
+                    # packets/bytes only exist with nf_conntrack_acct=1; absent -> None (NOT AVAILABLE), never 0
+                    "packets": _sum_counter(orig, reply, "packets"),
+                    "bytes": _sum_counter(orig, reply, "bytes"),
                     "reply": {k: reply.get(k) for k in ("src", "dst", "sport", "dport")}, "nat": nat,
                     "mark": orig.get("mark") or reply.get("mark")})
     return out
@@ -139,11 +158,13 @@ class Collector:
             self.j.append("collector.error", {"op": "openvpn", "error": str(e)[:200]})
         units = ro_op("units").split()
         self.write("services", dict(zip(UNITS, units)))
-        vals = ro_op("sysctl").split("\n")
-        self.write("sysctl", dict(zip(SYSCTLS, [v.strip() for v in vals])))
+        sysctl = parse_sysctl(ro_op("sysctl"))
+        self.write("sysctl", sysctl)
         ct = parse_conntrack(ro_op("conntrack.list"))
         self.write("conntrack", ct)
-        self.j.append("conntrack.sample", {"count": len(ct),
+        acct = accounting_state(sysctl, ct)
+        self.write("accounting", acct)
+        self.j.append("conntrack.sample", {"count": len(ct), "bytes_available": acct["bytes_available"],
                                            "top": _top(ct)})
 
     def fast_cycle(self):
@@ -226,13 +247,8 @@ def _asn1(s):
 
 
 def _top(ct, n=20):
-    agg = {}
-    for c in ct:
-        k = c["src"]
-        a = agg.setdefault(k, {"src": k, "sessions": 0, "bytes": 0})
-        a["sessions"] += 1
-        a["bytes"] += c["bytes"]
-    return sorted(agg.values(), key=lambda x: -x["bytes"])[:n]
+    rows = aggregate(ct, lambda c: c["src"], n)
+    return [{"src": r["key"], "sessions": r["sessions"], "bytes": r["bytes"]} for r in rows]
 
 
 def main():

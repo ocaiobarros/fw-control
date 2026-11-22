@@ -1,5 +1,7 @@
 // Units and human values (§489-490). Missing data is NEVER rendered as 0.
 export const NA = 'sem dados';
+/** Contador que o host não contabiliza (ex.: nf_conntrack_acct=0): NOT AVAILABLE, nunca 0 B. */
+export const COUNTER_NA = 'N/A';
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -62,4 +64,9 @@ export function ago(ts: string | null | undefined): string {
   if (s < 3600) return `há ${Math.round(s / 60)} min`;
   if (s < 86400) return `há ${Math.round(s / 3600)} h`;
   return `há ${Math.round(s / 86400)} d`;
+}
+
+/** Bytes de conntrack: null => "N/A" (contabilização indisponível), jamais "0 B". */
+export function ctBytes(v: number | null | undefined): string {
+  return isNum(v) ? bytes(v) : COUNTER_NA;
 }

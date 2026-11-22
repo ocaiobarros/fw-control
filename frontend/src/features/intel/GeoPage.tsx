@@ -4,7 +4,7 @@ import { useGeo } from '../../api/observed';
 import type { GeoRow } from '../../api/types';
 import { PageHeader } from '../../components/PageHeader';
 import { DataTable, EmptyState, QueryView, Tabs } from '../../design-system';
-import { bytes, num } from '../../lib/format';
+import { ctBytes, num } from '../../lib/format';
 import { useReducedMotionPref } from '../../lib/useReducedMotion';
 import { t } from '../../i18n';
 import { COUNTRY_CENTROIDS } from './countryCentroids';
@@ -44,7 +44,7 @@ export default function GeoPage() {
                 <DataTable rows={rows.filter((x) => x.v !== null)} rowKey={(x) => x.r.country} columns={[
                   { key: 'c', header: 'País (aprox.)', render: (x) => COUNTRY_CENTROIDS[x.r.country]?.name ?? x.r.country },
                   { key: 'v', header: mode, render: (x) => num(x.v) },
-                  { key: 'b', header: 'Bytes', render: (x) => bytes(x.r.bytes) },
+                  { key: 'b', header: 'Bytes', render: (x) => ctBytes(x.r.bytes) },
                 ]} />
               </div>
             );

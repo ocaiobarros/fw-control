@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from .. import gate, timeutil
+from ..accounting import accounting_state, aggregate
 from ..compliance import observations
 from ..kmod_guard import check_links
 from ..prodpath import explain
@@ -199,7 +200,7 @@ def register(app, st, ready, perm):
             ql = q.lower()[:64]
             items = [x for x in items if ql in " ".join(str(x.get(k) or "") for k in ("src", "dst", "sport", "dport")).lower()]
         limit = max(1, min(limit, 500))
-        return {"source": "OBSERVED", "collected_at": o.collected_at("conntrack"), "total": len(items),
+        return {"source": "OBSERVED", "collected_at": o.collected_at("conntrack"), "total": len(items), "accounting": _acct(),
                 "items": items[offset:offset + limit], "note": "amostra do snapshot (cadência lenta, limitada); UDP não tem estado TCP"}
 
     @app.get("/api/v1/observed/ownership")
@@ -239,51 +240,67 @@ def register(app, st, ready, perm):
         return {"source": "OBSERVED", "kernel_touched": False, **r}
 
     # ------------------------------------------------------------------ intelligence / topology
-    def _agg(key):
-        agg = defaultdict(lambda: {"sessions": 0, "bytes": 0})
-        for c in need("conntrack"):
-            k = key(c)
-            if k is None:
-                continue
-            agg[k]["sessions"] += 1
-            agg[k]["bytes"] += c["bytes"]
-        return [{"key": k, **v} for k, v in sorted(agg.items(), key=lambda kv: (-kv[1]["bytes"], -kv[1]["sessions"]))[:50]]
+    def _acct():
+        return accounting_state(o.data("sysctl"), o.data("conntrack"))
+
+    def _rank_meta(acct, metric):
+        """metric pedido x disponível: 'bytes' sem accounting cai para 'sessions' com aviso explícito."""
+        if metric not in ("sessions", "bytes"):
+            raise Problem(422, "VALIDATION", "metric deve ser sessions|bytes")
+        effective = "bytes" if metric == "bytes" and acct["bytes_available"] else "sessions"
+        return {"metric_requested": metric, "metric": effective,
+                "metrics_available": ["sessions", "bytes"] if acct["bytes_available"] else ["sessions"],
+                "accounting": acct, "warning": acct["message"]}
+
+    @app.get("/api/v1/observed/accounting")
+    def accounting(ctx: Ctx = Depends(perm("intel.read"))):
+        return {"source": "OBSERVED", "collected_at": o.collected_at("sysctl"), **_acct()}
 
     @app.get("/api/v1/intel/top")
-    def top(by: str = "src", ctx: Ctx = Depends(perm("intel.read"))):
+    def top(by: str = "src", metric: str = "sessions", ctx: Ctx = Depends(perm("intel.read"))):
         f = {"src": lambda c: c["src"], "dst": lambda c: c["dst"], "dport": lambda c: f'{c["protocol"]}/{c["dport"]}' if c["dport"] else None,
              "protocol": lambda c: c["protocol"]}.get(by)
         if not f:
             raise Problem(422, "VALIDATION", "by deve ser src|dst|dport|protocol")
-        return {"source": "OBSERVED", "by": by, "items": _agg(f)}
+        ct = need("conntrack")
+        acct = _acct()
+        meta = _rank_meta(acct, metric)
+        items = aggregate(ct, f, 50, acct["bytes_available"])
+        if meta["metric"] == "sessions":
+            items.sort(key=lambda r: (-r["sessions"], r["key"]))
+        return {"source": "OBSERVED", "collected_at": o.collected_at("conntrack"), "by": by, **meta, "items": items}
 
     @app.get("/api/v1/intel/asn")
     def asn(ctx: Ctx = Depends(perm("intel.read"))):
         if not st.asn.available:
             return {"dataset": "AUSENTE", "items": [], "note": "forneça /var/lib/fw-control/datasets/ip2asn-combined.tsv (iptoasn.com, PDDL)"}
-        agg = defaultdict(lambda: {"sessions": 0, "bytes": 0})
+        ct, acct = need("conntrack"), _acct()
         meta = {}
-        for c in need("conntrack"):
+
+        def k(c):
             info = st.asn.lookup(c["dst"])
             if info:
-                agg[info["asn"]]["sessions"] += 1
-                agg[info["asn"]]["bytes"] += c["bytes"]
                 meta[info["asn"]] = info
-        return {"dataset": "ip2asn", "items": [{"asn": a, "org": meta[a]["org"], "country": meta[a]["country"], **v}
-                                               for a, v in sorted(agg.items(), key=lambda kv: -kv[1]["bytes"])[:50]]}
+                return info["asn"]
+            return None
+        rows = aggregate(ct, k, 50, acct["bytes_available"])
+        return {"dataset": "ip2asn", **_rank_meta(acct, "sessions"),
+                "items": [{"asn": r["key"], "org": meta[r["key"]]["org"], "country": meta[r["key"]]["country"],
+                           "sessions": r["sessions"], "bytes": r["bytes"]} for r in rows]}
 
     @app.get("/api/v1/intel/geo")
     def geo(ctx: Ctx = Depends(perm("intel.read"))):
         if not st.asn.available:
             return {"approximate": True, "dataset": "AUSENTE", "items": []}
-        agg = defaultdict(lambda: {"sessions": 0, "bytes": 0})
-        for c in need("conntrack"):
+        ct, acct = need("conntrack"), _acct()
+
+        def k(c):
             info = st.asn.lookup(c["dst"])
-            if info and info["country"] not in ("None", ""):
-                agg[info["country"]]["sessions"] += 1
-                agg[info["country"]]["bytes"] += c["bytes"]
+            return info["country"] if info and info["country"] not in ("None", "") else None
+        rows = aggregate(ct, k, 300, acct["bytes_available"])
         return {"approximate": True, "dataset": "ip2asn (país do registro do ASN)", "modes_available": ["TOTAL"],
-                "items": [{"country": k, **v} for k, v in sorted(agg.items(), key=lambda kv: -kv[1]["bytes"])]}
+                **_rank_meta(acct, "sessions"),
+                "items": [{"country": r["key"], "sessions": r["sessions"], "bytes": r["bytes"]} for r in rows]}
 
     @app.get("/api/v1/topology")
     def topology(ctx: Ctx = Depends(perm("network.read"))):

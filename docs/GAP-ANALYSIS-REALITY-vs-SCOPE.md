@@ -1,0 +1,196 @@
+# GAP ANALYSIS — REALIDADE vs ESCOPO (Correção de rumo executiva)
+
+> Gerado em 2026-11-21 (antes de qualquer edição de código desta missão). Atualizar ao final de cada bloco.
+> Escopo: requisitos da "CORREÇÃO DE RUMO EXECUTIVA" (itens 1–118). Features congeladas (SD-WAN, probes, qualidade de links,
+> load balancing, failover, bonding, novos módulos) **fora** desta matriz.
+
+## Baseline
+
+| Item | Valor |
+|---|---|
+| Versão instalada | `fw-control 0.1.4` (dpkg: install ok installed) |
+| Source HEAD | `dd25926` (develop) |
+| Pacote atual | `dist/fw-control_0.1.4_all.deb` |
+| Serviços | api, collector, history, snapshot-helper.socket = active |
+| Backend tests | 69 passed (`pytest -m "not lab"`) |
+| Frontend tests | 23 passed (vitest, 4 arquivos) |
+| Browser | Playwright 1.48.2 presente em `/var/lib/fwctl-build/work/frontend`, **sem navegador baixado** → BLOCKED (download de Chromium = hard stop, aguarda owner) |
+| Fingerprint | `PRE-REALITY-20261121T204602` vs `POST-CHG002-20261121T191204` → `NO UNAUTHORIZED CHANGE` |
+
+## Fatos observados no host (somente leitura, 2026-11-21 ~20:46 local)
+
+| Fato | Valor | Fonte |
+|---|---|---|
+| `net.netfilter.nf_conntrack_acct` | **0 (OFF)** | /proc/sys |
+| `nf_conntrack_udp_timeout` / `_stream` | **30 s** / 120 s | /proc/sys |
+| conntrack count / max | 443 / 65536 | /proc/sys |
+| enp1s0 | `DOWN`, flags `NO-CARRIER,…,UP` → **carrier down** (administrativamente UP) | `ip -br link` |
+| Interfaces | enp3s0, enp4s0, enp4s0.20, enp4s0.30, tun0, tailscale0 (UP/UNKNOWN) | `ip -br link` |
+| Tabelas de rota | main 16 · **52 (Tailscale) 28** · local 29 | `ip route show table all` |
+| `link-watch-inframais.sh` | presente em /usr/local/sbin (7606 B), **sem unit/timer/cron** | ls, systemctl, /etc/cron* |
+| `config.drift` | **96 eventos** em ~1h34 (23:12Z→00:46Z), payload só `{current, baseline}` (hashes) | history.db |
+| `collector.error` | 16× `Permission denied` (link.stats e geral) 21:58–21:59Z; 1× `snapshot op sysctl failed: -9` 23:54Z | journal seg-000001 |
+
+## Matriz
+
+Legenda: S=SOURCE_EXISTS · A=API_EXISTS · RD=REAL_DATA · M=MENU · R=ROUTE · BR=BROWSER_RENDER · T=AUTOMATED_TEST · PK=PACKAGE_INSTALLED.
+Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
+
+### P0 — Verdade dos dados
+
+| ID | FEATURE (item) | S | A | RD | M/R | BR | T | PK | STATUS | EVIDENCE | NEXT_ACTION |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| P0-01 | Detectar nf_conntrack_acct (8) | Y | Y | Y | – | – | Y | N | PARTIAL | accounting.py; sysctl op lê acct; `GET /observed/accounting`; test_accounting.py | build+install do pacote; browser |
+| P0-02 | Top por sessões quando acct OFF + aviso (8,38) | Y | Y | Y | Y | BLK | Y | N | PARTIAL | `/intel/top?metric=` cai p/ sessions + `warning`; IntelPage TopRanking + AccountingNotice; accounting.test.tsx | pacote; browser |
+| P0-03 | bytes = N/A, nunca 0 B (8,39) | Y | Y | Y | Y | BLK | Y | N | PARTIAL | `_sum_counter` → None; `ctBytes()` → N/A em Intel/Overview/Sessões/ASN/Geo | pacote; browser |
+| P0-04 | Testes acct ON/OFF (9) | – | – | – | – | – | Y | – | PARTIAL | test_accounting.py (12 casos, ON/OFF parametrizado na API); accounting.test.tsx (3) | ok exceto browser |
+| P0-05 | Drift: EXPECTED/UNEXPECTED/UNKNOWN_ORIGIN (10-13) | N | N | N | – | – | N | N | NOT_IMPLEMENTED | hash compare (collector.py:106-122) | classificador |
+| P0-06 | Writers por discovery real, sem hardcode (11) | N | N | N | – | – | N | N | NOT_IMPLEMENTED | owners estáticos (importer.py:16-23); lista "dormant" fixa (routes_data.py:211) | discovery de units/scripts |
+| P0-07 | Drift com BEFORE/AFTER e objetos alterados (14) | N | N | N | – | – | N | N | NOT_IMPLEMENTED | só hashes guardados | armazenar ruleset canônico + diff |
+| P0-08 | Dedup (occurrences/first/last) (15) | N | N | N | – | – | N | N | NOT_IMPLEMENTED | 96 eventos idênticos em history.db | agrupar por assinatura |
+| P0-09 | Testes do drift (7 cenários) (16) | – | – | – | – | – | N | – | NOT_IMPLEMENTED | nenhum | escrever |
+| P0-10 | DATA_PLANE_HEALTH ≠ MANAGEABILITY (17-20) | P | P | Y | – | – | N | N | PARTIAL | `_health` mistura drift no data_plane, sem manageability (routes_data.py:62-105) | 4 dimensões |
+| P0-11 | Health UI em 4 dimensões (21) | P | P | Y | Y | BLK | N | N | PARTIAL | HealthPanel.tsx:5-8 | adaptar |
+| P0-12 | Rotas agrupadas por tabela, main primeiro (22) | N | Y | Y | Y | BLK | N | Y | NOT_IMPLEMENTED | tabela plana (RoutingPage.tsx:9-57) | agrupar |
+| P0-13 | Table 52 Tailscale recolhível (23) | N | P | Y | Y | BLK | N | N | NOT_IMPLEMENTED | — | grupo recolhível |
+| P0-14 | Filtros table/family/proto/iface/type/source (24) | P | Y | Y | Y | BLK | N | N | PARTIAL | só família (RoutingPage.tsx:21) | completar |
+| P0-15 | Detalhe: prefix/gw/dev/src/metric/proto/table/scope/type (25) | P | P | Y | Y | BLK | N | N | PARTIAL | API sem scope/prefsrc (routes_data.py:150-160) | ampliar |
+
+### A — Incidentes / Forense
+
+| ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
+|---|---|---|---|---|
+| A-01 | Drift no forense com diff, atribuição, ocorrências, timeline (26) | PARTIAL | timeline existe; summary = kind (routes_data.py:331-339) | usar evento de drift agrupado |
+| A-02 | Investigar collector.error (27) | PARTIAL | `Permission denied` (16×, 21:58–21:59Z): anterior à instalação 0.1.3 (tmpfiles/permissões), não recorre → RESOLVED. `sysctl failed: -9` (1×, 23:54Z): **causa raiz** = `run_op` matava o filho após EOF limpo antes do exit (snapshot_helper.py) → corrigido no source | expor explicação na UI (A-03) |
+| A-03 | Classificar RESOLVED/ACTIVE/UNKNOWN (28) | NOT_IMPLEMENTED | não encontrado | classificador por recorrência |
+
+### C — Conformidade
+
+| ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
+|---|---|---|---|---|
+| C-01 | Nenhum PASS sem evidência (29) | PARTIAL | C-FW-03 retorna PASS_OBSERVED nos dois ramos (compliance.py:112) | revisar regras |
+| C-02 | PASS_OBSERVED vs PASS_BEHAVIORAL (30) | PARTIAL | PASS_BEHAVIORAL inexistente (compliance.py:3) | adicionar estado |
+| C-03 | RFC 4787 REQ-5 com udp_timeout=30 s → POTENTIAL_DEVIATION (31) | NOT_IMPLEMENTED | veredito só olha `_stream` ≥120 → PASS (compliance.py:156-167) | corrigir + explicar |
+| C-04 | Teste por regra (input/evidence/expected) (32) | NOT_IMPLEMENTED | só 200 OK (test_api.py:188) | testes |
+
+### D — Auditoria / IP real
+
+| ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
+|---|---|---|---|---|
+| D-01 | IP real atrás do proxy (33) | PARTIAL | X-Real-IP só de 127.0.0.1/::1 (api/core.py:72-91); nginx sobrescreve com `$remote_addr` (packaging/nginx/fw-control.conf:18-27). Com Caddy → nginx, `$remote_addr` = Caddy local | confiar cadeia Caddy→nginx |
+| D-02 | Trusted proxy só local (34) | PARTIAL | idem; XFF ignorado (OK) | validar com teste |
+| D-03 | client_ip_real + proxy_ip em todo evento (35) | NOT_IMPLEMENTED | só `source_ip` (db.py:29) | migração de schema |
+| D-04 | IP em user.mfa.enroll (36) | NOT_IMPLEMENTED | security.py:340 sem IP | passar ctx |
+| D-05 | Explicar 172.16.0.1 / 127.0.0.1 (37) | NOT_IMPLEMENTED | hipótese: Caddy (proxy) e testes locais — não confirmada | investigar logs Caddy/nginx |
+
+### E — Inteligência / Sessões
+
+| ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
+|---|---|---|---|---|
+| E-01 | "Por bytes" indisponível sem acct; default sessões (38) | PARTIAL | IntelPage: default Por sessões, Por bytes desabilitado com motivo | pacote; browser |
+| E-02 | N/A em vez de 0 B (39) | PARTIAL | ctBytes() em todas as 6 ocorrências | pacote; browser |
+
+### P1 — Toda tela abre no observado
+
+| ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
+|---|---|---|---|---|
+| P1-01 | Páginas operacionais abrem no OBSERVADO (40) | PARTIAL | OK: Interfaces, NAT, Sessões, VPN. Abrem em candidato/wizard: Firewall (FirewallPage.tsx:16), Zonas (ZonesPage.tsx:10), Links (WanLinksPage.tsx:31), Redes Internas, Objetos, QoS (wizard) | inverter default |
+| P1-02 | Header OBSERVADO/CANDIDATO/DIFF + OBSERVE ONLY (41) | PARTIAL | sem DIFF (PageHeader.tsx:14-18) | adicionar |
+| P1-03 | Firewall agrupado table/family/chain/hook (42) | PARTIAL | ObservedRuleset.tsx:22-31 | default observado |
+| P1-04 | Visão humana Source/Dest/Service/Action/Counters/Chain/Origin (43) | NOT_IMPLEMENTED | raw em `<code>` (ObservedRuleset.tsx:39) | converter |
+| P1-05 | Políticas default INPUT/FORWARD/OUTPUT (44) | NOT_IMPLEMENTED | só por chain | resumo |
+| P1-06 | Origem por regra com evidência (incl. UFW) (45) | PARTIAL | por tabela (importer.py:16-23) | por regra |
+| P1-07 | OPAQUE_UNMANAGED com raw só em Avançado (46) | PARTIAL | raw sempre visível | ocultar |
+| P1-08 | Counters só quando disponíveis (47) | PARTIAL | só pacotes | packets+bytes ou N/A |
+| P1-09 | Zonas inferidas + badge INFERRED (48-49) | NOT_IMPLEMENTED | sem inferência no backend | implementar |
+| P1-10 | Links de Internet observados (50) | NOT_IMPLEMENTED | sem view observada | endpoint + view |
+| P1-11 | enp1s0 DOWN explicado (51) | NOT_IMPLEMENTED | sem campo carrier (observed.py:59-84) | carrier/admin |
+| P1-12 | link-watch legado detectado (52) | PARTIAL | string fixa (routes_data.py:212,355) | detectar por arquivo/unit |
+| P1-13 | Redes internas observadas (53) | NOT_IMPLEMENTED | só candidato | endpoint + view |
+| P1-14 | Quem serve DHCP/DNS (54) | NOT_IMPLEMENTED | texto estático (LanNetworksPage.tsx:62) | detectar |
+| P1-15 | Interceptação DNS :53 (55) | NOT_IMPLEMENTED | não detectado | detectar no ruleset |
+| P1-16 | Objetos observados (sets/ipsets) (56) | NOT_IMPLEMENTED | parse existe (importer.py:78,181), UI não mostra | view |
+| P1-17 | Empty state de objetos (57) | NOT_IMPLEMENTED | genérico (CollectionPanel.tsx:76) | texto |
+| P1-18 | Proteção com métricas reais (58) | NOT_IMPLEMENTED | página estática (ProtectionPage.tsx) | endpoint |
+| P1-19 | Sem UNDER_ATTACK falso (59) | NOT_IMPLEMENTED | badge UNDER_ATTACK estático (ProtectionPage.tsx:8) | "Threat classification not enabled" |
+| P1-20 | QoS observado (qdisc/class/filter) (60) | NOT_IMPLEMENTED | qdisc coletado, não exposto; class/filter não coletados | endpoint + view |
+| P1-21 | Empty state QoS (61) | NOT_IMPLEMENTED | wizard | texto |
+
+### B — Logs
+
+| ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
+|---|---|---|---|---|
+| B-01 | Visualizador journald READ ONLY (62) | NOT_IMPLEMENTED | sem op journalctl | op limitada no helper |
+| B-02 | Abas Host / Telemetria interna (63) | NOT_IMPLEMENTED | LogsPage.tsx só telemetria | abas |
+| B-03 | Units descobertas (64) | NOT_IMPLEMENTED | — | discovery |
+| B-04 | Filtros unit/severidade/período/texto/boot (65) | NOT_IMPLEMENTED | — | — |
+| B-05 | Paginação no servidor (66) | NOT_IMPLEMENTED | — | cursor |
+| B-06 | Limites max entries/timeout/janela (67) | NOT_IMPLEMENTED | — | constantes + teste |
+
+### F / G — Sistema, Histórico, Aprovações
+
+| ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
+|---|---|---|---|---|
+| F-01 | Sem gate duplicado (68) | NOT_IMPLEMENTED | QOS em GATES e NETWORK_GATES (gate.py:13-18) → chave React duplicada | deduplicar |
+| F-02 | Gates futuros = FUTURE (69) | NOT_IMPLEMENTED | só AUTORIZADO/NOT AUTHORIZED (SystemPage.tsx:29) | fase por gate |
+| G-01 | Empty state explicado (70) | NOT_IMPLEMENTED | "Nenhum registro." / "Nenhuma solicitação." | texto |
+| G-02 | "O que vai aparecer aqui" (71) | NOT_IMPLEMENTED | — | texto |
+
+### P2 — UX
+
+| ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
+|---|---|---|---|---|
+| P2-01 | Hostname completo + tooltip (72) | NOT_IMPLEMENTED | TopBar.tsx:21 mostra node_id; tooltip fixo | corrigir |
+| P2-02 | Usuário truncado + tooltip (73) | NOT_IMPLEMENTED | TopBar.tsx:27 | corrigir |
+| P2-03 | Empty states com motivo + próximo passo (74) | PARTIAL | ver lista do agente (DataTable.tsx:13 genérico) | revisar |
+| P2-04 | Sem "sem dados"/"Nenhum registro" genérico (75) | PARTIAL | format.ts:2, pt-BR.ts:8, DataTable.tsx:13 … | trocar por textos específicos |
+
+### H / I / P3
+
+| ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
+|---|---|---|---|---|
+| H-01 | Não carregar veth/br_netfilter (76,79) | PASS (restrição) | `lsmod` sem veth/br_netfilter; fingerprint SAME kernel_modules | manter |
+| H-02 | docs/hard-stops/HS-1-VETH-MODULE.md (77-78) | NOT_IMPLEMENTED | diretório inexistente | escrever |
+| I-01 | Sem download automático de dataset (80) | PASS (restrição) | nenhum código de download | manter |
+| I-02 | Runbook GEO-ASN-OFFLINE-DATASET (81-82) | NOT_IMPLEMENTED | ausente | escrever |
+| I-03 | Geo/ASN = NOT_AVAILABLE sem dataset (83) | PARTIAL | API "AUSENTE", UI EmptyState, sem valores falsos; sem teste | padronizar NOT_AVAILABLE + teste |
+| P3-01 | Readiness report VPN (85) | NOT_IMPLEMENTED | ausente | escrever |
+| P3-02 | Procedimento manual reconstruído (86) | PARTIAL | docs/05-vpn.md (30 linhas) | detalhar |
+| P3-03 | Create dry-run lado a lado (87) | PARTIAL | vpn.py:47-67; teste só create | tabela comparativa |
+| P3-04 | Revoke dry-run lado a lado (88) | PARTIAL | vpn.py:68-83; sem teste | teste + comparação |
+| P3-05 | .ovpn equivalente no LAB (89) | BLOCKED_EXTERNAL | LAB indisponível (HS-1) | — |
+| P3-06 | Plano de backup PKI (90) | NOT_IMPLEMENTED | ausente | escrever |
+| P3-07 | Teste de ciclo VPN no LAB (91) | BLOCKED_EXTERNAL | LAB indisponível | — |
+
+### Qualidade / evidência
+
+| ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
+|---|---|---|---|---|
+| Q-01 | UI-REALITY-AUDIT + screenshots (4-5) | BLOCKED_EXTERNAL | sem navegador; Chromium exige aprovação do owner | pedir aprovação |
+| Q-02 | BROWSER-QUALIFICATION (99-101) | BLOCKED_EXTERNAL | idem | idem |
+| Q-03 | TEST-TRACEABILITY (93-94) | NOT_IMPLEMENTED | ausente | criar |
+| Q-04 | Fingerprint por bloco (95-97) | PASS | PRE-REALITY-20261121T204602 | repetir por bloco |
+
+## Contagem (requisitos objetivos)
+
+| | Total | PASS | PARTIAL | NOT_IMPLEMENTED | BLOCKED_EXTERNAL |
+|---|---|---|---|---|---|
+| P0 | 15 | 0 | 8 | 7 | 0 |
+| A+C+D+E | 14 | 0 | 8 | 6 | 0 |
+| P1 | 21 | 0 | 7 | 14 | 0 |
+| B | 6 | 0 | 0 | 6 | 0 |
+| F+G | 4 | 0 | 0 | 4 | 0 |
+| P2 | 4 | 0 | 2 | 2 | 0 |
+| H+I | 5 | 2 | 1 | 2 | 0 |
+| P3 | 7 | 0 | 3 | 2 | 2 |
+| Qualidade | 4 | 1 | 0 | 1 | 2 |
+| **Total** | **80** | **3** | **29** | **44** | **4** |
+
+**3 / 80 PASS** (todos de restrição/processo; nenhuma feature de produto é PASS).
+
+## Atualização — bloco P0/accounting (2026-11-21 21:02)
+
+- Fingerprint `POST-P0ACCT-20261121T210240` vs `PRE-REALITY-20261121T204602`: **NO UNAUTHORIZED CHANGE**.
+- Backend 81 passed (+12) · Frontend 26 passed (+3) · tsc OK.
+- Nada empacotado/instalado ainda: P0-01..04/E-01/E-02 ficam PARTIAL até PACKAGE→INSTALLED→BROWSER.
+- **3 / 80 PASS.**
