@@ -8,7 +8,9 @@ def test_ops_are_enumerated_and_read_only():
     forbidden = ("-f", "flush", "add", "del", "delete", "replace", "-F", "-D", "-w", "set", "restart", "stop", "start")
     for op, argv in sh.OPS.items():
         assert not any(a in forbidden for a in argv), op
-        assert argv[0] in ("nft", "ip", "tc", "conntrack", "bpftool", "systemctl", "sysctl", "cat", "ss", "openssl")
+        assert argv[0] in ("nft", "ip", "tc", "conntrack", "bpftool", "systemctl", "sysctl", "cat", "ss", "openssl", "journalctl")
+        if argv[0] == "journalctl":
+            assert "-f" not in argv and "--follow" not in argv and "-n" in argv and "--since" in argv and not any(a.startswith(("--vacuum", "--rotate", "--flush")) for a in argv)
         if argv[0] == "openssl":
             assert "-noout" in argv and "-out" not in argv and not any("private" in a or a.endswith(".key") for a in argv)
         if argv[0] == "systemctl":

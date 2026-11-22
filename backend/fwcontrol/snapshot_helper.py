@@ -44,13 +44,16 @@ OPS = {
     # metadados PÚBLICOS (sempre -noout; nunca chave privada). Config do servidor é sanitizada no coletor (allowlist).
     "openvpn.conf": ["cat", "/etc/openvpn/server/infra.conf"],
     "listeners.udp": ["ss", "-Hlun"],
+    # janela curta e fixa do journald (sem follow, sem cursor externo): o coletor guarda num ring limitado
+    "journal.recent": ["journalctl", "--no-pager", "-o", "json", "--output-fields=MESSAGE,PRIORITY,_SYSTEMD_UNIT,SYSLOG_IDENTIFIER,_BOOT_ID,_PID",
+                       "-n", "2000", "--since", "-3min"],
     "openvpn.ca": ["openssl", "x509", "-in", "/etc/openvpn/infra-pki/ca.crt", "-noout", "-text", "-fingerprint", "-sha256"],
     "openvpn.crl": ["openssl", "crl", "-in", "/etc/openvpn/server/infra-crl.pem", "-noout", "-text"],
     "modules": ["cat", "/proc/modules"],
     "ssh.sessions": ["ss", "-Htn", "state", "established", "( sport = :22 )"],
 }
 MAX_OUT = 12 << 20      # bytes kept per op (helper/collector MemoryMax=128M)
-MAX_LINES = {"conntrack.list": 20000}
+MAX_LINES = {"conntrack.list": 20000, "journal.recent": 2000}
 TIMEOUTS = {"conntrack.list": 30}
 
 

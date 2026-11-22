@@ -105,8 +105,57 @@ class Collector:
         self.dir, self.j = observed_dir, journal
         os.makedirs(observed_dir, mode=0o750, exist_ok=True)
         self.baseline_hash = None
+        self.tracker = None
+        self.rtracker = None
+        self.hostlog = None
         self.prev_links = {}
         self.prev_ts = None
+
+    def _drift(self, stateless: str):
+        """Drift deduplicado com diff e atribuição (fwcontrol.drift). Publica evento só em mudança real."""
+        from .drift import DriftTracker
+        path = os.path.join(self.dir, "drift_state.json")
+        if self.tracker is None:
+            st = None
+            if os.path.exists(path):
+                with open(path) as f:
+                    st = json.load(f)["data"]
+            else:   # migração: baseline antigo (só hash)
+                bp = os.path.join(self.dir, "baseline.json")
+                if os.path.exists(bp):
+                    with open(bp) as f:
+                        st = {"baseline_hash": json.load(f)["data"]["ruleset_sha256"]}
+            self.tracker = DriftTracker(st)
+        services = {}
+        sp = os.path.join(self.dir, "services.json")
+        if os.path.exists(sp):
+            with open(sp) as f:
+                services = json.load(f)["data"]
+        for ev in self.tracker.observe(stateless, timeutil.iso(), services):
+            self.j.append(ev["kind"], ev["data"])
+        h = hashlib.sha256(stateless.encode()).hexdigest()
+        self.write("drift_state", self.tracker.to_state())
+        self.write("drift", {**self.tracker.state_summary(h), "current_sha256": h})
+
+    def _route_drift(self):
+        from .drift import DriftTracker, routes_text
+        path = os.path.join(self.dir, "drift_routes_state.json")
+        if self.rtracker is None:
+            st = None
+            if os.path.exists(path):
+                with open(path) as f:
+                    st = json.load(f)["data"]
+            self.rtracker = DriftTracker(st, scope="routing")
+        with open(os.path.join(self.dir, "routes4.json")) as f:
+            text = routes_text(json.load(f)["data"])
+        services = {}
+        sp = os.path.join(self.dir, "services.json")
+        if os.path.exists(sp):
+            with open(sp) as f:
+                services = json.load(f)["data"]
+        for ev in self.rtracker.observe(text, timeutil.iso(), services):
+            self.j.append(ev["kind"], ev["data"])
+        self.write("drift_routes_state", self.rtracker.to_state())
 
     def write(self, name, obj):
         tmp = os.path.join(self.dir, f".{name}.tmp")
@@ -126,22 +175,11 @@ class Collector:
         nft = self._json("nft.ruleset.json", {"nftables": []})
         self.write("nft", nft)
         stateless = ro_op("nft.ruleset.stateless")
-        h = hashlib.sha256(stateless.encode()).hexdigest()
-        meta_path = os.path.join(self.dir, "baseline.json")
-        if os.path.exists(meta_path):
-            with open(meta_path) as f:
-                self.baseline_hash = json.load(f)["data"]["ruleset_sha256"]
-        else:
-            self.write("baseline", {"ruleset_sha256": h, "note": "first observation; accept a new baseline explicitly"})
-            self.baseline_hash = h
-        drift = h != self.baseline_hash
-        self.write("drift", {"current_sha256": h, "baseline_sha256": self.baseline_hash,
-                             "state": "DRIFT_DETECTED" if drift else "IN_SYNC"})
-        if drift:
-            self.j.append("config.drift", {"current": h, "baseline": self.baseline_hash})
+        self._drift(stateless)
         for name, op in [("routes4", "route4"), ("routes6", "route6"), ("rules4", "rule4"), ("rules6", "rule6"),
                          ("addresses", "addr"), ("neighbors", "neigh"), ("tc", "tc.qdisc"), ("bpf", "bpf.net")]:
             self.write(name, self._json(op, []))
+        self._route_drift()
         try:
             rows = []
             for l in ro_op("ssh.sessions").splitlines():   # only addresses: no users, keys or commands
@@ -175,6 +213,13 @@ class Collector:
             self.write("link_watch", {**parse_link_watch(lw_text), "cron_refs": refs})
         except (RuntimeError, OSError) as e:
             self.j.append("collector.error", {"op": "network.extra", "error": str(e)[:200]})
+        try:
+            from .hostlog import HostLogRing, parse_journal_json
+            if self.hostlog is None:
+                self.hostlog = HostLogRing(self.dir)
+            self.hostlog.ingest(parse_journal_json(ro_op("journal.recent")))
+        except (RuntimeError, OSError) as e:
+            self.j.append("collector.error", {"op": "journal.recent", "error": str(e)[:200]})
         units = ro_op("units").split()
         self.write("services", dict(zip(UNITS, units)))
         sysctl = parse_sysctl(ro_op("sysctl"))

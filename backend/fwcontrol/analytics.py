@@ -69,7 +69,7 @@ class SQLiteHistory(AnalyticsRepository):
                                     for n, v in d.items()])
             elif k == "conntrack.sample":
                 self.c.execute("INSERT INTO conntrack_sample VALUES (?,?)", (ts, d.get("count")))
-            elif k in ("config.drift", "collector.error"):
+            elif k in ("config.drift", "config.drift.resolved", "config.change.expected", "collector.error"):
                 import json
                 self.c.execute("INSERT INTO config_event VALUES (?,?,?)", (ts, k, json.dumps(d)))
         for g in journal.gaps(1000):

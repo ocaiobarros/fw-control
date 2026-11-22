@@ -279,8 +279,64 @@ def register(app, st, ready, perm):
 
     @app.get("/api/v1/observed/drift")
     def drift(ctx: Ctx = Depends(perm("policy.read"))):
+        """Estado vs baseline + grupos deduplicados (o quê, quem, esperado?, antes/depois, ocorrências)."""
         d = o.data("drift") or {"state": "UNKNOWN"}
-        return {"source": "OBSERVED", "collected_at": o.collected_at("drift"), **d}
+        groups = []
+        for name in ("drift_state", "drift_routes_state"):
+            for g in ((o.data(name) or {}).get("groups") or {}).values():
+                groups.append({**g, "scope": g.get("scope") or ("routing" if name == "drift_routes_state" else "ruleset")})
+        groups.sort(key=lambda g: g.get("last_seen") or "", reverse=True)
+        legacy = [e for e in st.history.events(2000) if e["kind"] == "config.drift" and "current" in e["data"]]
+        return {"source": "OBSERVED", "collected_at": o.collected_at("drift"), **d, "groups": groups,
+                "legacy_hash_only_events": {"count": len(legacy), "first": legacy[-1]["ts"] if legacy else None, "last": legacy[0]["ts"] if legacy else None,
+                                            "note": "eventos anteriores ao motor de drift (≤ 0.1.11): só hash, sem diff; repetidos a cada ciclo"}}
+
+    @app.get("/api/v1/logs/host")
+    def host_logs(unit: Optional[str] = None, max_priority: Optional[int] = None, since_minutes: Optional[int] = None,
+                  before_us: Optional[int] = None, q: Optional[str] = None, boot: Optional[str] = None, limit: int = 200,
+                  ctx: Ctx = Depends(perm("system.read"))):
+        """journald do host (READ ONLY) a partir do ring limitado do coletor; paginação por before_us."""
+        from .. import hostlog
+        if max_priority is not None and not 0 <= max_priority <= 7:
+            raise Problem(422, "VALIDATION", "max_priority deve estar entre 0 e 7")
+        if since_minutes is not None and not 1 <= since_minutes <= 7 * 24 * 60:
+            raise Problem(422, "VALIDATION", "since_minutes entre 1 e 10080")
+        import time as _t
+        since_us = int((_t.time() - since_minutes * 60) * 1e6) if since_minutes else None
+        r = hostlog.query(st.settings.observed_dir, unit=unit, max_priority=max_priority, since_us=since_us, before_us=before_us,
+                          text=q, boot=boot, limit=limit)
+        return {"source": "OBSERVED", "window": "ring do coletor (janelas de 3 min a cada ciclo; ≤ 8 MiB)", **r}
+
+    @app.get("/api/v1/logs/host/units")
+    def host_log_units(ctx: Ctx = Depends(perm("system.read"))):
+        from .. import hostlog
+        return {"items": hostlog.units(st.settings.observed_dir)}
+
+    @app.get("/api/v1/observability/collector-errors")
+    def collector_errors(ctx: Ctx = Depends(perm("system.read"))):
+        """collector.error agrupado por causa, com status RESOLVED/ACTIVE/UNKNOWN e explicação (não apaga histórico)."""
+        from ..timeutil import now as _now
+        evs = [e for e in st.history.events(5000) if e["kind"] == "collector.error"]
+        groups: dict = {}
+        for e in evs:
+            key = (e["data"].get("op") or "geral", e["data"].get("error", "")[:120])
+            g = groups.setdefault(key, {"op": key[0], "error": key[1], "count": 0, "first": e["ts"], "last": e["ts"]})
+            g["count"] += 1
+            g["first"] = min(g["first"], e["ts"])
+            g["last"] = max(g["last"], e["ts"])
+        ch = o.data("collector_health") or {}
+        out = []
+        for g in groups.values():
+            age = _age(g["last"])
+            status = "ACTIVE" if age is not None and age < 600 else "RESOLVED" if age is not None and age > 3600 and ch.get("state") == "PROGRESSING" else "UNKNOWN"
+            expl = None
+            if "Permission denied" in g["error"]:
+                expl = "Ocorreu antes/durante a instalação 0.1.3 (diretórios/permissões do runtime ainda não criados por tmpfiles); não recorre desde então."
+            elif "failed: -9" in g["error"]:
+                expl = "Falso erro: o helper matava o processo filho após ler a saída completa (rc=-9). Corrigido no helper em 0.1.7 (só mata em truncamento/timeout)."
+            out.append({**g, "status": status, "explanation": expl or "Causa não determinada automaticamente; ver journal do fw-control-collector no horário."})
+        out.sort(key=lambda g: g["last"], reverse=True)
+        return {"items": out, "collector_state": ch.get("state", "NOT_OBSERVED")}
 
     @app.get("/api/v1/observed/vpn")
     def vpn(ctx: Ctx = Depends(perm("vpn.read"))):

@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type {
   AsnRow, ComplianceObs, Drift, GeoRow, NetworkOwnership, Observed, ObservedInterface, ObservedNat, ObservedRoutes, ObservedRuleset,
-  ObservedVpn, Ownership, FirewallView, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
+  ObservedVpn, Ownership, CollectorErrorGroup, DriftView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
 } from './types';
 
 const live = { refetchInterval: 10_000 };
@@ -36,3 +36,9 @@ export const useVpnDryRun = () =>
 
 export const useFirewallView = () => useQuery({ queryKey: ['obs', 'firewall'], queryFn: () => api<FirewallView>('/observed/firewall'), refetchInterval: 30_000, staleTime: 20_000 });
 export const useNetworkView = () => useQuery({ queryKey: ['obs', 'network'], queryFn: () => api<NetworkView>('/observed/network'), refetchInterval: 30_000 });
+export const useDriftView = () => useQuery({ queryKey: ['obs', 'drift', 'full'], queryFn: () => api<DriftView>('/observed/drift'), refetchInterval: 30_000 });
+export const useCollectorErrors = () => useQuery({ queryKey: ['obs', 'collector-errors'], queryFn: () => api<{ items: CollectorErrorGroup[]; collector_state: string }>('/observability/collector-errors'), staleTime: 30_000 });
+export interface HostLogFilter { unit?: string; max_priority?: number; since_minutes?: number; q?: string; before_us?: number; limit?: number }
+export const useHostLogs = (f: HostLogFilter, live: boolean) =>
+  useQuery({ queryKey: ['logs', 'host', f], queryFn: () => api<HostLogPage>('/logs/host', { query: { ...f } }), refetchInterval: live ? 10_000 : false, placeholderData: (p) => p });
+export const useHostLogUnits = () => useQuery({ queryKey: ['logs', 'host', 'units'], queryFn: () => api<{ items: { unit: string; count: number; errors: number }[] }>('/logs/host/units'), staleTime: 60_000 });
