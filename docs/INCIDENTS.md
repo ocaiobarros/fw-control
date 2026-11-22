@@ -31,3 +31,8 @@
 ## CHG-003 — VPN infra-ad (login AD) aplicada com aprovação do owner (2026-11-21 22:52 -04)
 Ver docs/runbooks/VPN-AD-infra-ad.md. Fingerprint PRE-VPNAD-20261121T225225 × POST-VPNAD-*: mudanças restritas a tun1/192.168.51.0/24, listeners 1195/7506,
 3 regras nft `fwc:vpn-ad`, jail fail2ban e arquivos listados. infra (1194) inalterada. Módulos de kernel: inalterados.
+
+## EXT-002 — mudanças externas após CHG-003 (2026-11-21, antes de 23:59 -04)
+- Fingerprint POST-VPNAD-* × FINAL-*: só `config_manifest` — PKI `index.txt` e `infra-crl.pem` alterados (revogação de certificado) e
+  `/usr/local/sbin/aplicar-vpn-ad.sh` removido. Feito fora do FIREWALL CONTROL (o produto não escreve na PKI); consistente com a revogação
+  sugerida de `InfraMais-ad.alex.cristaldo` e a remoção do script não usado. Rede/regras/rotas/módulos: inalterados.
