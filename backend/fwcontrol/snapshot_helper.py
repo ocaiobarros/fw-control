@@ -32,11 +32,12 @@ OPS = {
     "bpf.net": ["bpftool", "-j", "net", "show"],
     "units": ["systemctl", "is-active", "inframais-rede.service", "tailscaled.service", "openvpn-server@infra.service",
               "unbound.service", "caddy.service", "fail2ban.service", "nftables.service", "ufw.service"],
-    "sysctl": ["sysctl", "-n", "net.ipv4.ip_forward", "net.ipv6.conf.all.forwarding", "net.netfilter.nf_conntrack_max",
+    "sysctl": ["sysctl", "net.ipv4.ip_forward", "net.ipv6.conf.all.forwarding", "net.netfilter.nf_conntrack_max",
                "net.netfilter.nf_conntrack_count", "net.ipv4.conf.all.rp_filter",
                "net.netfilter.nf_conntrack_udp_timeout", "net.netfilter.nf_conntrack_udp_timeout_stream",
                "net.netfilter.nf_conntrack_tcp_timeout_established", "net.netfilter.nf_conntrack_icmp_timeout",
-               "net.ipv4.tcp_syncookies", "net.ipv6.conf.all.accept_ra"],
+               "net.ipv4.tcp_syncookies", "net.ipv6.conf.all.accept_ra",
+               "net.netfilter.nf_conntrack_acct"],
     "openvpn.status": ["cat", "/run/openvpn-server/status-infra.log"],
     "openvpn.index": ["cat", "/etc/openvpn/infra-pki/index.txt"],
     "modules": ["cat", "/proc/modules"],
@@ -78,9 +79,16 @@ def run_op(op: str) -> dict:
                 truncated = True
                 break
     finally:
-        if p.poll() is None:
+        # Only kill when WE stopped reading (truncated/deadline). After a clean EOF the child may not have exited yet:
+        # killing it then produced rc=-9 and a false "op failed" (collector.error "sysctl failed: -9", 2026-11-21).
+        if truncated and p.poll() is None:
             p.kill()
-        p.wait(timeout=5)
+        try:
+            p.wait(timeout=max(1.0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait(timeout=5)
+            truncated = True
     rc = p.returncode
     ok = (rc == 0 or truncated or op == "units")
     return {"ok": ok, "rc": rc, "stdout": "".join(out), "truncated": truncated}
