@@ -60,3 +60,19 @@ rm /etc/fail2ban/jail.d/openvpn-auth-ad.local /etc/fail2ban/filter.d/openvpn-aut
 ## Fora do escopo (próximos passos)
 - TOTP (fase 2). Migração gradual dos ~40 usuários da `infra` e desligamento dela (plano a propor após a validação).
 - `aplicar-vpn-ad.sh` **não executado**; fica sem uso nesta abordagem. O cert `InfraMais-ad.alex.cristaldo` pode ser revogado com `mooo-vpn revogar ad.alex.cristaldo`.
+
+## Conta de consulta (svc.vpn.ldap) e helper LDAP — 0.1.15
+- A lista de liberados e o nome completo vêm do **`fw-control-ldap-helper`** (socket `/run/fw-control/ldap.sock`), serviço separado:
+  root **sem capabilities**, `RestrictAddressFamilies=AF_INET AF_UNIX`, `IPAddressDeny=any`, `IPAddressAllow=172.16.1.254`,
+  `ProtectSystem=strict`, escrita só em `/etc/mooo-vpn` e `/etc/fw-control/vpn-ad`. O `snapshot-helper` continua **sem rede**.
+- Estados exibidos: OK · NO_CREDENTIAL_FILE · LDAP_AUTH_FAILED (+ data do AD) · LDAP_UNREACHABLE · TLS_ERROR · LDAP_ERROR rc=N.
+- **Escopo da tela "Configuração do AD":** servidor, base e grupo valem para o **painel** (lista/teste). O login da VPN continua usando
+  os valores do `auth-infra-ad.sh` (não alterado, para não tocar a VPN em produção); a tela avisa se divergirem.
+
+### Trocar a senha da svc.vpn.ldap
+1. Na sessão do DC: redefinir a senha da `svc.vpn.ldap` no AD.
+2. No painel: VPN → Login com Active Directory → **Configuração do AD** → "Senha da conta de consulta" → digitar a nova → **Testar e gravar**
+   (pede senha + MFA). O firewall faz o bind com a senha NOVA; só se passar grava `/etc/mooo-vpn/svc-vpn-ldap.senha` (600 root, atômico,
+   sem quebra de linha). Se falhar, a atual é mantida e o motivo aparece (ex.: `LDAP_AUTH_FAILED data 52e`).
+3. Cada tentativa errada conta para o bloqueio do AD (10 em 15 min): não repita mais de 2 vezes.
+4. Auditoria do produto registra quem/quando/resultado (`vpn.ad.ldap.password`), nunca a senha.
