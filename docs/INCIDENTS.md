@@ -20,3 +20,10 @@
 | Teste que falhou | `test_install_scripts_never_touch_network` — o postinst 0.1.2 usava `systemctl restart "$u"` (unidade em variável, não verificável) |
 | Impacto | somente serviços do produto; o laço iterava apenas units `fw-control-*`. Firewall/rede/serviços operacionais: nenhum (fingerprint pós-instalação: só o listener autorizado 127.0.0.1:8744) |
 | Ação | 0.1.3 com nomes literais; instalação passou a ser condicionada (`pytest && build && apt-get -s ... && install`) |
+
+## EXT-001 — mudança externa durante a janela de instalação 0.1.12 (2026-11-21 22:41–22:43 -04)
+- Fingerprint `PRE-0.1.12-20261121T224137` × `POST-0.1.12-20261121T224310`: CHANGES DETECTED.
+- Análise: 100% da diferença é a remoção da instância OpenVPN de teste `teste-ad` (tun9, 192.168.59.0/24, gerência 127.0.0.1:11940):
+  `/etc/openvpn/server/teste-ad.conf` removido, `/usr/local/sbin/aplicar-vpn-ad.sh` criado (22:41:58), sysctls/qdisc/rotas de tun9 ausentes.
+- Autor: sessão SSH root aberta às 22:39:54 (não originada pelo FIREWALL CONTROL). A instalação 0.1.12 só substituiu arquivos do pacote
+  e reiniciou serviços fw-control-*. Nada foi revertido (mudança de terceiro). PRODUCTION_MUTATIONS do produto: 0.

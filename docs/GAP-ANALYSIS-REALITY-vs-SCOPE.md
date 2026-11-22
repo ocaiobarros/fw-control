@@ -44,11 +44,11 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 | P0-02 | Top por sessões quando acct OFF + aviso (8,38) | Y | Y | Y | Y | Y | Y | Y | PASS | Dashboard/Top Talkers ordenados por sessões, badge "bytes N/A"; 0.1.5 instalada; browser real 20261121-v0.1.5 (0 console/0 HTTP≥400, sem "0 B" em 29 rotas) | – |
 | P0-03 | bytes = N/A, nunca 0 B (8,39) | Y | Y | Y | Y | Y | Y | Y | PASS | results.json shows_zero_bytes=false em todas as rotas; 0.1.5 instalada; browser real 20261121-v0.1.5 (0 console/0 HTTP≥400, sem "0 B" em 29 rotas) | – |
 | P0-04 | Testes acct ON/OFF (9) | – | – | – | – | Y | Y | Y | PASS | test_accounting.py (12), accounting.test.tsx (3), visual-qualification.spec.ts (0 B) | – |
-| P0-05 | Drift: EXPECTED/UNEXPECTED/UNKNOWN_ORIGIN (10-13) | N | N | N | – | – | N | N | NOT_IMPLEMENTED | hash compare (collector.py:106-122) | classificador |
-| P0-06 | Writers por discovery real, sem hardcode (11) | N | N | N | – | – | N | N | NOT_IMPLEMENTED | owners estáticos (importer.py:16-23); lista "dormant" fixa (routes_data.py:211) | discovery de units/scripts |
-| P0-07 | Drift com BEFORE/AFTER e objetos alterados (14) | N | N | N | – | – | N | N | NOT_IMPLEMENTED | só hashes guardados | armazenar ruleset canônico + diff |
-| P0-08 | Dedup (occurrences/first/last) (15) | N | N | N | – | – | N | N | NOT_IMPLEMENTED | 96 eventos idênticos em history.db | agrupar por assinatura |
-| P0-09 | Testes do drift (7 cenários) (16) | – | – | – | – | – | N | – | NOT_IMPLEMENTED | nenhum | escrever |
+| P0-05 | Drift: EXPECTED/UNEXPECTED/UNKNOWN_ORIGIN (10-13) | Y | Y | Y | Y | Y | Y | Y | PASS | drift.py classify; Incidentes; test_drift.py; 0.1.12 instalada; browser 20261121-v0.1.12 (42 rotas, 0 console/HTTP) | – |
+| P0-06 | Writers por discovery real, sem hardcode (11) | P | Y | Y | Y | Y | Y | Y | PARTIAL | atribuição por padrão de tabela/chain (OWNER_RULES) + unit ativa como evidência de gerenciador dinâmico; lista de padrões ainda é estática | descobrir writers por processo/unit |
+| P0-07 | Drift com BEFORE/AFTER e objetos alterados (14) | Y | Y | Y | Y | Y | Y | Y | PASS | diff por objeto (regras +/−, reordenação, objetos criados/removidos) em ruleset e rotas; DiffView unificado/lado a lado; BEFORE do baseline legado declarado indisponível | – |
+| P0-08 | Dedup (occurrences/first/last) (15) | Y | Y | Y | Y | Y | Y | Y | PASS | grupos por assinatura; 216 eventos legados consolidados; test_same_drift_repeated_is_deduplicated | – |
+| P0-09 | Testes do drift (7 cenários) (16) | – | – | – | – | – | Y | Y | PASS | test_drift.py: known manager, unknown, repeated, resolved, multiple, reorder, route change | – |
 | P0-10 | DATA_PLANE_HEALTH ≠ MANAGEABILITY (17-20) | Y | Y | Y | – | Y | Y | Y | PASS | /system/health.dimensions; MULTIPLE_MANAGERS/drift/opaque → MANAGEABILITY ATTENTION; data plane só ATTENTION por enp1s0 sem carrier; test_health.py (5) | – |
 | P0-11 | Health UI em 4 dimensões (21) | Y | Y | Y | Y | Y | Y | Y | PASS | HealthStrip (Data/Mgmt/Obs/Ctrl) com popover de checagens; derive.test.ts; screenshot dashboard | – |
 | P0-12 | Rotas agrupadas por tabela, main primeiro (22) | Y | Y | Y | Y | Y | Y | Y | PASS | RoutingPage: grupos main→52→local; família pelo endereço (test_route_family_from_address); 0.1.10 instalada; browser 20261121-v0.1.10 (42 rotas, 0 console/HTTP) | – |
@@ -60,9 +60,9 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| A-01 | Drift no forense com diff, atribuição, ocorrências, timeline (26) | PARTIAL | timeline existe; summary = kind (routes_data.py:331-339) | usar evento de drift agrupado |
-| A-02 | Investigar collector.error (27) | PARTIAL | `Permission denied` (16×, 21:58–21:59Z): anterior à instalação 0.1.3 (tmpfiles/permissões), não recorre → RESOLVED. `sysctl failed: -9` (1×, 23:54Z): **causa raiz** = `run_op` matava o filho após EOF limpo antes do exit (snapshot_helper.py) → corrigido no source | expor explicação na UI (A-03) |
-| A-03 | Classificar RESOLVED/ACTIVE/UNKNOWN (28) | NOT_IMPLEMENTED | não encontrado | classificador por recorrência |
+| A-01 | Drift no forense com diff, atribuição, ocorrências, timeline (26) | PASS | Incidentes (drawer com diff/gerenciador/ocorrências/primeiro/último) + Forense (timeline agrupada); 0.1.12 instalada; browser 20261121-v0.1.12 (42 rotas, 0 console/HTTP) | – |
+| A-02 | Investigar collector.error (27) | PASS | causas: Permission denied pré-0.1.3 (não recorre); rc=-9 falso erro corrigido em 0.1.7; exibidas na UI | – |
+| A-03 | Classificar RESOLVED/ACTIVE/UNKNOWN (28) | PASS | /observability/collector-errors + cards em Incidentes | – |
 
 ### C — Conformidade
 
@@ -120,12 +120,12 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| B-01 | Visualizador journald READ ONLY (62) | NOT_IMPLEMENTED | sem op journalctl | op limitada no helper |
-| B-02 | Abas Host / Telemetria interna (63) | NOT_IMPLEMENTED | LogsPage.tsx só telemetria | abas |
-| B-03 | Units descobertas (64) | NOT_IMPLEMENTED | — | discovery |
-| B-04 | Filtros unit/severidade/período/texto/boot (65) | NOT_IMPLEMENTED | — | — |
-| B-05 | Paginação no servidor (66) | NOT_IMPLEMENTED | — | cursor |
-| B-06 | Limites max entries/timeout/janela (67) | NOT_IMPLEMENTED | — | constantes + teste |
+| B-01 | Visualizador journald READ ONLY (62) | PASS | hostlog.py + /logs/host(+units); ring 2×4 MiB; ≤500/página, varredura ≤60k, timeout 2 s; test_hostlog.py; 0.1.12 instalada; browser 20261121-v0.1.12 (42 rotas, 0 console/HTTP) | – |
+| B-02 | Abas Host / Telemetria interna (63) | PASS | hostlog.py + /logs/host(+units); ring 2×4 MiB; ≤500/página, varredura ≤60k, timeout 2 s; test_hostlog.py; 0.1.12 instalada; browser 20261121-v0.1.12 (42 rotas, 0 console/HTTP) | – |
+| B-03 | Units descobertas (64) | PASS | hostlog.py + /logs/host(+units); ring 2×4 MiB; ≤500/página, varredura ≤60k, timeout 2 s; test_hostlog.py; 0.1.12 instalada; browser 20261121-v0.1.12 (42 rotas, 0 console/HTTP) | – |
+| B-04 | Filtros unit/severidade/período/texto/boot (65) | PASS | hostlog.py + /logs/host(+units); ring 2×4 MiB; ≤500/página, varredura ≤60k, timeout 2 s; test_hostlog.py; 0.1.12 instalada; browser 20261121-v0.1.12 (42 rotas, 0 console/HTTP) | – |
+| B-05 | Paginação no servidor (66) | PASS | hostlog.py + /logs/host(+units); ring 2×4 MiB; ≤500/página, varredura ≤60k, timeout 2 s; test_hostlog.py; 0.1.12 instalada; browser 20261121-v0.1.12 (42 rotas, 0 console/HTTP) | – |
+| B-06 | Limites max entries/timeout/janela (67) | PASS | hostlog.py + /logs/host(+units); ring 2×4 MiB; ≤500/página, varredura ≤60k, timeout 2 s; test_hostlog.py; 0.1.12 instalada; browser 20261121-v0.1.12 (42 rotas, 0 console/HTTP) | – |
 
 ### F / G — Sistema, Histórico, Aprovações
 
@@ -207,3 +207,7 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 ## Atualização — rede observada (0.1.11)
 - **28 / 80 PASS** · PARTIAL 20 · NOT_IMPLEMENTED 30 · BLOCKED_EXTERNAL 2.
 - Achado operacional (sem mutação): `dhcpd -cf /etc/dhcp/dhcpd.conf.emerg-wifi` roda em `session-7545.scope` (sessão de usuário), não em unit systemd.
+
+## Atualização — drift/incidentes/logs (0.1.12)
+- **41 / 80 PASS** · PARTIAL 19 · NOT_IMPLEMENTED 18 · BLOCKED_EXTERNAL 2.
+- Fingerprint da janela 0.1.12: mudança EXTERNA (EXT-001, remoção do OpenVPN teste-ad por sessão root), não do produto.
