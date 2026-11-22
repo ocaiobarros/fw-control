@@ -94,7 +94,7 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| P1-01 | Páginas operacionais abrem no OBSERVADO (40) | PARTIAL | Firewall (/firewall/rules), Routing, Interfaces, VPN, NAT, Sessões abrem no observado; Zonas/Links/Redes Internas/Objetos/QoS ainda abrem no candidato | inverter as 5 restantes |
+| P1-01 | Páginas operacionais abrem no OBSERVADO (40) | PARTIAL | Firewall, NAT, Routing, Interfaces, Zonas, Links, Redes Internas, VPN, Conexões abrem no observado; Objetos (/objetos) e QoS ainda no candidato/wizard | Objetos→address lists; QoS observado (P1-20) |
 | P1-02 | Header OBSERVADO/CANDIDATO/DIFF + OBSERVE ONLY (41) | PARTIAL | sem DIFF (PageHeader.tsx:14-18) | adicionar |
 | P1-03 | Firewall agrupado table/family/chain/hook (42) | PASS | rules_view + RulesExplorer (grupos por chain em ordem de avaliação); test_rules_view.py; 0.1.10 instalada; browser 20261121-v0.1.10 (42 rotas, 0 console/HTTP) | – |
 | P1-04 | Visão humana Source/Dest/Service/Action/Counters/Chain/Origin (43) | PASS | colunas Ação/Proto/Origem/Sport/Destino/Dport/In/Out/Estado/Pacotes/Bytes + frase humana no drawer | – |
@@ -102,13 +102,13 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 | P1-06 | Origem por regra com evidência (incl. UFW) (45) | PARTIAL | por tabela (importer.py:16-23) | por regra |
 | P1-07 | OPAQUE_UNMANAGED com raw só em Avançado (46) | PASS | badge OPQ + motivos; raw só no colapsável Avançado do drawer; test_opaque_rules_keep_raw_and_reason | – |
 | P1-08 | Counters só quando disponíveis (47) | PASS | packets/bytes do counter nft ou N/A; test_counters_never_invented | – |
-| P1-09 | Zonas inferidas + badge INFERRED (48-49) | NOT_IMPLEMENTED | sem inferência no backend | implementar |
-| P1-10 | Links de Internet observados (50) | NOT_IMPLEMENTED | sem view observada | endpoint + view |
-| P1-11 | enp1s0 DOWN explicado (51) | NOT_IMPLEMENTED | sem campo carrier (observed.py:59-84) | carrier/admin |
-| P1-12 | link-watch legado detectado (52) | PARTIAL | string fixa (routes_data.py:212,355) | detectar por arquivo/unit |
-| P1-13 | Redes internas observadas (53) | NOT_IMPLEMENTED | só candidato | endpoint + view |
-| P1-14 | Quem serve DHCP/DNS (54) | NOT_IMPLEMENTED | texto estático (LanNetworksPage.tsx:62) | detectar |
-| P1-15 | Interceptação DNS :53 (55) | NOT_IMPLEMENTED | não detectado | detectar no ruleset |
+| P1-09 | Zonas inferidas + badge INFERRED (48-49) | PASS | WAN/LAN/VLAN20/VLAN30/VPN/TAILSCALE com evidência + tooltip INFERRED; 0.1.11 instalada; browser 20261121-v0.1.11 (42 rotas, 0 console/HTTP); test_network_view.py | – |
+| P1-10 | Links de Internet observados (50) | PASS | enp3s0: carrier, admin, IP, DHCP, gateway 192.168.0.1, rota default métrica 100, MTU; 0.1.11 instalada; browser 20261121-v0.1.11 (42 rotas, 0 console/HTTP); test_network_view.py | – |
+| P1-11 | enp1s0 DOWN explicado (51) | PASS | 'Interfaces físicas sem papel comprovado': enp1s0 DOWN, carrier down, admin UP; 0.1.11 instalada; browser 20261121-v0.1.11 (42 rotas, 0 console/HTTP); test_network_view.py | – |
+| P1-12 | link-watch legado detectado (52) | PASS | arquivo lido (não executado), unit/cron verificados → dormant; resumo do cabeçalho e tabelas 101/102; 0.1.11 instalada; browser 20261121-v0.1.11 (42 rotas, 0 console/HTTP); test_network_view.py | – |
+| P1-13 | Redes internas observadas (53) | PASS | CIDR/gateway local/zona por segmento (LAN, VLAN20, VLAN30, VPN); 0.1.11 instalada; browser 20261121-v0.1.11 (42 rotas, 0 console/HTTP); test_network_view.py | – |
+| P1-14 | Quem serve DHCP/DNS (54) | PARTIAL | DNS: unbound (unit ativa + escuta no IP do segmento). DHCP: escuta 0.0.0.0:67 observada, processo não identificado pelo coletor; achado manual: dhcpd roda em session-7545.scope (fora do systemd) | identificar processo sem privilégio extra; owner avaliar o dhcpd fora de unit |
+| P1-15 | Interceptação DNS :53 (55) | PASS | REDIRECT tcp,udp/53 em enp4s0,enp4s0.20,enp4s0.30 (mooo_emerg/emerg_pre #2) exibido em Redes Internas; 0.1.11 instalada; browser 20261121-v0.1.11 (42 rotas, 0 console/HTTP); test_network_view.py | – |
 | P1-16 | Objetos observados (sets/ipsets) (56) | PARTIAL | /firewall/address-lists lista sets nft (0 no host); ipset não coletado | coletar ipset (op read-only) |
 | P1-17 | Empty state de objetos (57) | PASS | "Nenhuma address list (set nftables) foi identificada no ruleset atual" + motivo + próximo passo; browser | – |
 | P1-18 | Proteção com métricas reais (58) | NOT_IMPLEMENTED | página estática (ProtectionPage.tsx) | endpoint |
@@ -203,3 +203,7 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 ## Atualização — Firewall/VPN/Routing/Interfaces (0.1.10)
 - **22 / 80 PASS** · PARTIAL 20 · NOT_IMPLEMENTED 36 · BLOCKED_EXTERNAL 2. Fingerprint por release: NO UNAUTHORIZED CHANGE.
+
+## Atualização — rede observada (0.1.11)
+- **28 / 80 PASS** · PARTIAL 20 · NOT_IMPLEMENTED 30 · BLOCKED_EXTERNAL 2.
+- Achado operacional (sem mutação): `dhcpd -cf /etc/dhcp/dhcpd.conf.emerg-wifi` roda em `session-7545.scope` (sessão de usuário), não em unit systemd.
