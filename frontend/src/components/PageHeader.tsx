@@ -13,6 +13,7 @@ export function PageHeader({ title, subtitle, source, gate, gateLabel, actions }
           <h1 className="m-0 text-[18px] font-semibold tracking-tight text-fg-strong">{title}</h1>
           {(source === 'OBSERVED' || source === 'BOTH') && <SemBadge sem="inspect">observado</SemBadge>}
           {(source === 'CANDIDATE' || source === 'BOTH') && <SemBadge sem="candidate">candidato</SemBadge>}
+          {source === 'BOTH' && <a href="/historico" title="Diff candidato × versões (Histórico → Comparar)" className="no-underline"><SemBadge sem="info">diff</SemBadge></a>}
           {gate && <GateBadge gate={gate} label={gateLabel} />}
         </div>
         {subtitle && <p className="m-0 mt-0.5 text-[12.5px] text-fg-secondary">{subtitle}</p>}

@@ -74,6 +74,25 @@ def _action(r) -> Dict[str, Any]:
     return {"action": a, "target": target, "rate_limited": limited, "logs": "log" in stm}
 
 
+CHAIN_WRITERS = (("ufw-", "ufw"), ("ufw6-", "ufw"), ("ts-", "tailscaled"), ("f2b-", "fail2ban"), ("DOCKER", "docker"), ("LIBVIRT", "libvirt"),
+                 ("KUBE-", "kube-proxy"), ("CILIUM", "cilium"))
+
+
+def chain_manager(chain: str, table_manager: str) -> str:
+    """Origem por REGRA: o prefixo da chain identifica o escritor (ufw-*, ts-*, f2b-*…); senão vale o dono da tabela."""
+    for pre, mgr in CHAIN_WRITERS:
+        if chain.startswith(pre):
+            return f"{mgr} (chain {chain})"
+    return table_manager
+
+
+def origin_evidence(chain: str, t) -> str:
+    for pre, mgr in CHAIN_WRITERS:
+        if chain.startswith(pre):
+            return f"prefixo da chain '{pre}*' é criado por {mgr}"
+    return f"tabela {t.family} {t.name} → padrão de nome do gerenciador ({t.manager})"
+
+
 def human_rule(t, c, r, chain_rank: int) -> Dict[str, Any]:
     src, dst, sport, dport, iif, oif, ct, other = [], [], [], [], [], [], [], []
     proto = None
@@ -116,7 +135,8 @@ def human_rule(t, c, r, chain_rank: int) -> Dict[str, Any]:
         "nat": nat,
         "packets": cnt.get("packets") if cnt else None, "bytes": cnt.get("bytes") if cnt else None, "counter_present": cnt is not None,
         "comment": r.comment, "status": r.status, "confidence": r.confidence, "unsupported": r.unsupported,
-        "manager": t.manager, "owner": t.owner, "raw": r.source_syntax,
+        "manager": chain_manager(c.name, t.manager), "owner": t.owner, "raw": r.source_syntax,
+        "origin_evidence": origin_evidence(c.name, t),
     }
 
 

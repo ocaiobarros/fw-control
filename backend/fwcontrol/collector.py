@@ -199,6 +199,10 @@ class Collector:
             self.write("openvpn_crl", parse_crl_text(ro_op("openvpn.crl")))
         except (RuntimeError, OSError) as e:
             self.j.append("collector.error", {"op": "openvpn", "error": str(e)[:200]})
+        try:   # servidores DHCP/DNS em execução: /proc é legível sem privilégio (comm, cmdline, cgroup -> unit/scope)
+            self.write("net_daemons", discover_daemons())
+        except OSError as e:
+            self.j.append("collector.error", {"op": "net.daemons", "error": str(e)[:200]})
         try:   # escutas UDP (DHCP/DNS) e script legado de failover: só leitura, sem executar nada
             from .network_view import parse_link_watch, parse_listeners
             self.write("listeners_udp", parse_listeners(ro_op("listeners.udp")))
@@ -282,6 +286,33 @@ class Collector:
         except ValueError:
             count = None
         self.write("conntrack_stats", {"count": count, **agg})
+
+
+NET_DAEMONS = {"dhcpd": "DHCP", "dnsmasq": "DHCP/DNS", "kea-dhcp4": "DHCP", "udhcpd": "DHCP", "unbound": "DNS", "named": "DNS",
+               "systemd-resolve": "DNS (stub local)", "radvd": "IPv6 RA"}
+
+
+def discover_daemons(proc="/proc") -> list:
+    """Descobre servidores de rede por /proc (sem privilégio): nome, papel, cmdline resumida e unit/scope systemd."""
+    out = []
+    for pid in os.listdir(proc):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f"{proc}/{pid}/comm") as f:
+                comm = f.read().strip()
+            if comm not in NET_DAEMONS:
+                continue
+            with open(f"{proc}/{pid}/cmdline", "rb") as f:
+                cmd = f.read().replace(b"\0", b" ").decode(errors="replace").strip()[:300]
+            with open(f"{proc}/{pid}/cgroup") as f:
+                cg = f.read().strip().rsplit("/", 1)[-1]
+        except OSError:
+            continue
+        unit = cg if cg.endswith((".service", ".scope")) else None
+        out.append({"pid": int(pid), "name": comm, "role": NET_DAEMONS[comm], "cmdline": cmd, "unit": unit,
+                    "outside_service": bool(unit and unit.endswith(".scope") and unit.startswith("session-"))})
+    return sorted(out, key=lambda d: (d["role"], d["name"]))
 
 
 def parse_openvpn_status(text: str) -> dict:

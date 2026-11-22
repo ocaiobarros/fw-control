@@ -40,7 +40,7 @@ def parse_listeners(text: Optional[str]) -> List[Dict[str, Any]]:
 
 
 def build(interfaces: List[dict], routes: List[dict], rules: List[dict], listeners: Optional[List[dict]], services: Dict[str, str],
-          link_watch: Dict[str, Any], cron_refs: Optional[List[str]]) -> Dict[str, Any]:
+          link_watch: Dict[str, Any], cron_refs: Optional[List[str]], daemons: Optional[List[dict]] = None) -> Dict[str, Any]:
     main = [r for r in routes if str(r.get("table", "main")) == "main"]
     default_devs = {r.get("dev"): r for r in main if r.get("dst") == "default" and r.get("gateway") and ":" not in r.get("gateway", "")}
     dhcp_devs = {r.get("dev") for r in main if r.get("protocol") == "dhcp"}
@@ -49,6 +49,7 @@ def build(interfaces: List[dict], routes: List[dict], rules: List[dict], listene
     intercepted = {n for r in redirects53 for x in r.get("iif", []) for n in x.lstrip("!").split(",")}
     dns_addrs = {l["addr"] for l in (listeners or []) if l["port"] == 53}
     dhcp_listen = [l["addr"] for l in (listeners or []) if l["port"] == 67]
+    dhcp_proc = next((x["name"] for x in (daemons or []) if "DHCP" in x["role"]), None)
 
     zones: Dict[str, Dict[str, Any]] = {}
     wans, lans = [], []
@@ -108,7 +109,7 @@ def build(interfaces: List[dict], routes: List[dict], rules: List[dict], listene
                              "dns_provider": ("unbound" if services.get("unbound.service") == "active" else "processo não identificado")
                                               if local in dns_addrs or "0.0.0.0" in dns_addrs else None,
                              "dns_listening": local in dns_addrs, "dns_intercepted": n in intercepted,
-                             "dhcp_listening": bool(dhcp_listen), "dhcp_scope": "0.0.0.0:67 (escopo por segmento não observado)" if "0.0.0.0" in dhcp_listen
+                             "dhcp_listening": bool(dhcp_listen), "dhcp_scope": (f"{dhcp_proc} em 0.0.0.0:67 (escopo por segmento não observado)" if dhcp_proc else "0.0.0.0:67 (escopo por segmento não observado)") if "0.0.0.0" in dhcp_listen
                              else (", ".join(dhcp_listen) or None)})
     for i in interfaces:   # redes de túnel também são internas
         if (i["name"].startswith("tun")) and i.get("ipv4"):
@@ -135,4 +136,20 @@ def build(interfaces: List[dict], routes: List[dict], rules: List[dict], listene
             "wans": wans, "unassigned": unassigned, "internal": lans, "link_watch": lw,
             "dns_interception": [{"interfaces": r.get("iif", []), "proto": r.get("proto"), "rule": f"{r.get('table')}/{r.get('chain')} #{r.get('order')}",
                                   "to": "resolver local (REDIRECT :53)"} for r in redirects53],
-            "dhcp": {"listening": dhcp_listen, "unit": None, "note": "escuta UDP/67 observada; processo/unit não identificados pelo coletor (sem -p)"}}
+            "dhcp": _dhcp(dhcp_listen, daemons), "daemons": daemons}
+
+
+def _dhcp(listen, daemons):
+    d = [x for x in (daemons or []) if "DHCP" in x["role"]]
+    if not d:
+        return {"listening": listen, "process": None, "unit": None,
+                "note": "escuta UDP/67 observada; nenhum processo DHCP conhecido identificado" if listen else "nenhum servidor DHCP observado"}
+    x = d[0]
+    cf = None
+    parts = x["cmdline"].split()
+    if "-cf" in parts and parts.index("-cf") + 1 < len(parts):
+        cf = parts[parts.index("-cf") + 1]
+    note = f"{x['name']} (pid {x['pid']})" + (f", config {cf}" if cf else "") + (f", unit {x['unit']}" if x["unit"] else "")
+    if x["outside_service"]:
+        note += " — ATENÇÃO: roda numa sessão de usuário, fora de uma unit systemd (não volta sozinho após reboot/logout)"
+    return {"listening": listen, "process": x["name"], "pid": x["pid"], "config": cf, "unit": x["unit"], "outside_service": x["outside_service"], "note": note}

@@ -17,6 +17,18 @@ const TABLE_LABEL = (t: string, routes: ObservedRoute[]) => {
   return `table ${t}`;
 };
 const tableRank = (t: string) => (t === 'main' ? 0 : t === 'local' ? 9 : 5);
+export interface RouteFilter { q: string; table: string; proto: string; dev: string; type: string }
+/** Filtra (sem reordenar) e agrupa por tabela: main primeiro, local por último, demais por número. */
+export function groupRoutes(items: ObservedRoute[], fam: 4 | 6, f: RouteFilter): { table: string; label: string; routes: ObservedRoute[] }[] {
+  const ofFam = items.filter((r) => r.family === fam);
+  const kept = ofFam.filter((r) =>
+    (f.table === 'all' || String(r.table) === f.table) && (f.proto === 'all' || String(r.proto ?? '—') === f.proto) &&
+    (f.dev === 'all' || String(r.dev ?? '—') === f.dev) && (f.type === 'all' || r.type === f.type) &&
+    (!f.q || `${r.dst} ${r.gateway ?? ''} ${r.dev ?? ''} ${r.prefsrc ?? ''}`.toLowerCase().includes(f.q.toLowerCase())));
+  const tables = Array.from(new Set(kept.map((r) => String(r.table)))).sort((a, b) => tableRank(a) - tableRank(b) || a.localeCompare(b, undefined, { numeric: true }));
+  return tables.map((g) => { const rs = kept.filter((r) => String(r.table) === g); return { table: g, label: TABLE_LABEL(g, rs), routes: rs }; });
+}
+export const DEFAULT_COLLAPSED = ['52', 'local'];
 const RT_TABS = [{ id: 'v4', label: 'IPv4' }, { id: 'v6', label: 'IPv6' }, { id: 'rules', label: 'Policy Routing' }, { id: 'tables', label: 'Tabelas' }, { id: 'cand', label: 'Candidato' }] as const;
 
 /** Routing observado: agrupado por tabela (main primeiro; 52/local recolhidas), filtros e detalhe em drawer. */
@@ -24,16 +36,14 @@ export default function RoutingPage() {
   const q = useObservedRoutes();
   const [tab, setTab] = useState<(typeof RT_TABS)[number]['id']>('v4');
   const [f, setF] = useState({ q: '', table: 'all', proto: 'all', dev: 'all', type: 'all' });
-  const [closed, setClosed] = useState<Set<string>>(new Set(['52', 'local']));
+  const [closed, setClosed] = useState<Set<string>>(new Set(DEFAULT_COLLAPSED));
   const [sel, setSel] = useState<ObservedRoute | null>(null);
   const fam = tab === 'v6' ? 6 : 4;
   const all = useMemo(() => (q.data?.items ?? []).filter((r) => r.family === fam), [q.data, fam]);
   const opts = (k: 'proto' | 'dev' | 'type' | 'table') => Array.from(new Set(all.map((r) => String(r[k] ?? '—')))).sort();
-  const rows = all.filter((r) =>
-    (f.table === 'all' || String(r.table) === f.table) && (f.proto === 'all' || String(r.proto ?? '—') === f.proto) &&
-    (f.dev === 'all' || String(r.dev ?? '—') === f.dev) && (f.type === 'all' || r.type === f.type) &&
-    (!f.q || `${r.dst} ${r.gateway ?? ''} ${r.dev ?? ''} ${r.prefsrc ?? ''}`.toLowerCase().includes(f.q.toLowerCase())));
-  const groups = Array.from(new Set(rows.map((r) => String(r.table)))).sort((a, b) => tableRank(a) - tableRank(b) || a.localeCompare(b, undefined, { numeric: true }));
+  const grouped = groupRoutes(q.data?.items ?? [], fam as 4 | 6, f);
+  const rows = grouped.flatMap((g) => g.routes);
+  const groups = grouped.map((g) => g.table);
   const cols = '18px minmax(170px,1.2fr) 150px 120px 90px 70px 90px 80px 140px 110px';
   const sel2 = (k: keyof typeof f, label: string, values: string[]) => (
     <select aria-label={label} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} className="h-8 rounded-md bg-surface-2 px-2 font-mono text-[11.5px] text-fg shadow-[inset_0_0_0_1px_var(--border-subtle)]">

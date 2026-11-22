@@ -382,7 +382,7 @@ function RuleDrawer({ rule, view, onClose, onJump }: { rule: FwRule | null; view
                   </Section>
                   <Section title="Origem (gerenciador)">
                     <p className="m-0 text-fg">{rule.manager}</p>
-                    <p className="m-0 text-[11.5px] text-fg-tertiary">Evidência: tabela <code>{rule.family} {rule.table}</code> corresponde ao padrão desse gerenciador. Atribuição por tabela, não por regra.</p>
+                    <p className="m-0 text-[11.5px] text-fg-tertiary">Evidência: {rule.origin_evidence ?? `tabela ${rule.family} ${rule.table} → padrão de nome do gerenciador`}.</p>
                   </Section>
                   {(targetChain || callers.length > 0) && (
                     <Section title="Referências">

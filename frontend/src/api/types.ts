@@ -268,7 +268,7 @@ export interface FwRule {
   proto: string | null; src: string[]; sport: string[]; dst: string[]; dport: string[]; iif: string[]; oif: string[]; ct_state: string[]; other: string[];
   nat: { type: string; to_addr: string | null; to_port: string | null } | null;
   packets: number | null; bytes: number | null; counter_present: boolean; comment: string | null;
-  status: 'MANAGED_CANDIDATE' | 'OPAQUE_UNMANAGED'; confidence: number; unsupported: string[]; manager: string; owner: string; raw: string;
+  status: 'MANAGED_CANDIDATE' | 'OPAQUE_UNMANAGED'; confidence: number; unsupported: string[]; manager: string; owner: string; raw: string; origin_evidence?: string;
 }
 export interface FwChain {
   rank: number; family: string; table: string; chain: string; hook: string | null; type: string | null; prio: number | null; policy: string | null;
@@ -277,7 +277,7 @@ export interface FwChain {
 export interface FwPolicy { hook: 'input' | 'forward' | 'output'; effective: 'ACCEPT' | 'DROP'; implicit: boolean; chains: { family: string; table: string; chain: string; prio: number | null; policy: string | null; manager: string }[] }
 export interface FwSet { family: string; table: string; name: string; type: string | string[] | null; flags: string[]; timeout: number | null; elements: string[]; count: number; manager: string }
 export interface FirewallView {
-  source: Source; collected_at: string | null; mode: string; chains: FwChain[]; rules: FwRule[]; policies: FwPolicy[]; sets: FwSet[]; interfaces: string[];
+  source: Source; collected_at: string | null; mode: string; ipset?: 'in_use' | 'not_loaded' | 'NOT_OBSERVED'; chains: FwChain[]; rules: FwRule[]; policies: FwPolicy[]; sets: FwSet[]; interfaces: string[];
   summary: { tables: number; rules: number; opaque: number; ownership: string; conflict: string | null; owners: string[]; raw_tables: number };
 }
 

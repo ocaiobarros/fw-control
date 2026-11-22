@@ -53,7 +53,8 @@ export default function FirewallPage() {
         <span className="flex-1" />
         <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-fg-tertiary">
           <SemBadge sem="inspect">observado</SemBadge>
-          <Tip content="Edições ficam no candidato; compare em Histórico → diff."><span><SemBadge sem="candidate">candidato</SemBadge></span></Tip>
+          <Tip content="Edições ficam no candidato; nada é aplicado ao firewall."><span><SemBadge sem="candidate">candidato</SemBadge></span></Tip>
+          <Tip content="Diff candidato × versões: Histórico → Comparar."><a href="/historico" className="no-underline"><SemBadge sem="info">diff</SemBadge></a></Tip>
           {s && <span>{s.tables} tabelas · {s.rules} regras · {s.opaque} opacas</span>}
           {s?.conflict && <Tip content={`Gerenciadores: ${s.owners.join(', ')}`}><span><SemBadge sem="alert">{s.ownership}</SemBadge></span></Tip>}
           {view.data?.collected_at && <span>· snapshot {ago(view.data.collected_at)}</span>}

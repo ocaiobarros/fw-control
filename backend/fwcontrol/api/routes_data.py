@@ -253,7 +253,12 @@ def register(app, st, ready, perm):
         from ..rules_view import build
         at = o.collected_at("nft")
         data = _cached(st, f"fwview:{at}", 300, lambda: build(rs))
-        return {"source": "OBSERVED", "collected_at": at, "mode": "OBSERVE_ONLY", **data}
+        try:   # /proc/modules é legível sem privilégio; NÃO executamos `ipset` (poderia autocarregar o módulo, INC-001)
+            with open("/proc/modules") as f:
+                ipset = "in_use" if any(l.split(" ", 1)[0] == "ip_set" for l in f) else "not_loaded"
+        except OSError:
+            ipset = None
+        return {"source": "OBSERVED", "collected_at": at, "mode": "OBSERVE_ONLY", "ipset": ipset or "NOT_OBSERVED", **data}
 
     @app.get("/api/v1/observed/network")
     def network_view(ctx: Ctx = Depends(perm("network.read"))):
@@ -265,7 +270,7 @@ def register(app, st, ready, perm):
         ifs = [dict(i) if isinstance(i, dict) else i.__dict__ for i in (o.interfaces() or [])]
         routes = o.data("routes4") or []
         lw = o.data("link_watch") or {"present": False}
-        data = net_build(ifs, routes, rules, o.data("listeners_udp"), o.data("services") or {}, lw, lw.get("cron_refs"))
+        data = net_build(ifs, routes, rules, o.data("listeners_udp"), o.data("services") or {}, lw, lw.get("cron_refs"), o.data("net_daemons"))
         return {"source": "OBSERVED", "collected_at": o.collected_at("routes4"), **data}
 
     @app.get("/api/v1/observed/protection")

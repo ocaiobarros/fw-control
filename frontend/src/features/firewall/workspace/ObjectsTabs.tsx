@@ -45,7 +45,7 @@ export function AddressLists({ view }: { view: FirewallView }) {
             <Info className="mt-0.5 size-5 text-fg-tertiary" />
             <div>
               <div className="text-[13px] font-medium text-fg-strong">Nenhuma address list (set nftables) foi identificada no ruleset atual</div>
-              <div className="text-[12px] text-fg-secondary">As regras do host usam endereços literais (ex.: <code>172.16.0.0/16</code>) em vez de listas nomeadas. ipset não é observado por este coletor.</div>
+              <div className="text-[12px] text-fg-secondary">As regras do host usam endereços literais (ex.: <code>172.16.0.0/23</code>) em vez de listas nomeadas. {view.ipset === 'not_loaded' ? 'ipset também não está em uso: o módulo ip_set não está carregado no kernel.' : view.ipset === 'in_use' ? 'O módulo ip_set está carregado: conjuntos ipset existem, mas ainda não são listados aqui.' : 'Uso de ipset não observado.'}</div>
               <div className="mt-0.5 text-[12px] text-fg-tertiary">Para organizar endereços reutilizáveis, crie objetos no candidato (Objetos) — nada é aplicado enquanto o gate estiver fechado.</div>
             </div>
           </div>

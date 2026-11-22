@@ -52,3 +52,18 @@ def test_link_watch_dormant_never_executed():
     assert v["link_watch"]["status"].startswith("dormant") and v["link_watch"]["summary"][0].startswith("INFRAMAIS")
     # interface referenciada pelo script e sem endereço passa a ser candidata a WAN (evidência = script)
     assert any(w["interface"] == "enp1s0" and w["legacy_link_watch"] and w["status"] == "DOWN" for w in v["wans"])
+
+
+def test_dhcp_process_outside_systemd_is_flagged(tmp_path):
+    from fwcontrol.collector import discover_daemons
+    p = tmp_path / "proc" / "4242"
+    p.mkdir(parents=True)
+    (p / "comm").write_text("dhcpd\n")
+    (p / "cmdline").write_bytes(b"dhcpd\x00-4\x00-q\x00-cf\x00/etc/dhcp/dhcpd.conf.emerg-wifi\x00")
+    (p / "cgroup").write_text("0::/user.slice/user-1000.slice/session-7545.scope\n")
+    d = discover_daemons(str(tmp_path / "proc"))
+    assert d == [{"pid": 4242, "name": "dhcpd", "role": "DHCP", "cmdline": "dhcpd -4 -q -cf /etc/dhcp/dhcpd.conf.emerg-wifi",
+                  "unit": "session-7545.scope", "outside_service": True}]
+    v = build(IFS, ROUTES, RULES, LISTEN, SVC, {"present": False}, None, d)
+    assert v["dhcp"]["process"] == "dhcpd" and v["dhcp"]["config"] == "/etc/dhcp/dhcpd.conf.emerg-wifi" and v["dhcp"]["outside_service"] is True
+    assert "dhcpd em 0.0.0.0:67" in {n["cidr"]: n for n in v["internal"]}["172.16.0.0/23"]["dhcp_scope"]

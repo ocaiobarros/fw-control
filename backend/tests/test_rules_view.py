@@ -85,3 +85,13 @@ def test_route_family_from_address(tmp_path, monkeypatch):
     c.post("/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(sec).now()}, headers=h())
     items = c.get("/api/v1/observed/routes").json()["items"]
     assert [(i["family"], i["gateway"]) for i in items] == [(4, "192.0.2.1"), (6, "fe80::1")]   # v6 classificada e deduplicada
+
+
+def test_per_rule_origin_from_chain_prefix():
+    from fwcontrol.rules_view import chain_manager
+    assert chain_manager("ufw-user-input", "iptables-nft (unknown writer)") == "ufw (chain ufw-user-input)"
+    assert chain_manager("ts-input", "x").startswith("tailscaled") and chain_manager("f2b-sshd", "x").startswith("fail2ban")
+    assert chain_manager("input", "inframais-rede.service") == "inframais-rede.service"
+    v = _view()
+    ts = [r for r in v["rules"] if r["chain"].startswith("ts-")]
+    assert ts and all(r["manager"].startswith("tailscaled") and "ts-" in r["origin_evidence"] for r in ts)
