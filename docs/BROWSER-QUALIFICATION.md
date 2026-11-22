@@ -39,3 +39,6 @@
 **Resultado:** 29/29 rotas renderizam (HTTP 200); **0 erros de console; 0 respostas ≥ 400; nenhuma tela exibe "0 B"**.
 Pendência visível: `/historico` ainda usa empty state genérico (G-01).
 Esta tabela qualifica NAVIGATION/ROUTE/HTTP/RENDER/CONSOLE. PASS por requisito de produto está na matriz de gap (precisa também de dado real e teste).
+
+## Requalificação 0.1.17
+42 rotas (inclui abas do Firewall e da VPN) · console 0 · HTTP≥400 0 · empty genérico 0. Evidência `/var/lib/fwctl-build/evidence/20261121-v0.1.17`.

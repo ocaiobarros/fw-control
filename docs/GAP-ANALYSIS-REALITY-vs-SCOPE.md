@@ -52,8 +52,8 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 | P0-10 | DATA_PLANE_HEALTH ≠ MANAGEABILITY (17-20) | Y | Y | Y | – | Y | Y | Y | PASS | /system/health.dimensions; MULTIPLE_MANAGERS/drift/opaque → MANAGEABILITY ATTENTION; data plane só ATTENTION por enp1s0 sem carrier; test_health.py (5) | – |
 | P0-11 | Health UI em 4 dimensões (21) | Y | Y | Y | Y | Y | Y | Y | PASS | HealthStrip (Data/Mgmt/Obs/Ctrl) com popover de checagens; derive.test.ts; screenshot dashboard | – |
 | P0-12 | Rotas agrupadas por tabela, main primeiro (22) | Y | Y | Y | Y | Y | Y | Y | PASS | RoutingPage: grupos main→52→local; família pelo endereço (test_route_family_from_address); 0.1.10 instalada; browser 20261121-v0.1.10 (42 rotas, 0 console/HTTP) | – |
-| P0-13 | Table 52 Tailscale recolhível (23) | Y | Y | Y | Y | Y | N | Y | PARTIAL | "Tailscale — table 52 · 26 rotas" recolhida por padrão (screenshot); falta teste automatizado de UI | teste de UI |
-| P0-14 | Filtros table/family/proto/iface/type/source (24) | Y | Y | Y | Y | Y | N | Y | PARTIAL | tabs IPv4/IPv6 + selects tabela/protocolo/interface/tipo + busca (prefixo/gw/src); falta teste de UI | teste de UI |
+| P0-13 | Table 52 Tailscale recolhível (23) | PASS | grupo 'Tailscale — table 52' recolhido por padrão; routing.test.ts (DEFAULT_COLLAPSED, ordem main→52→local); 0.1.18 instalada; browser 20261121-v0.1.18 (42 rotas, 0 console/HTTP) | – |
+| P0-14 | Filtros table/family/proto/iface/type/source (24) | PASS | groupRoutes (função testada usada pela tela); routing.test.ts; 0.1.18 instalada; browser 20261121-v0.1.18 (42 rotas, 0 console/HTTP) | – |
 | P0-15 | Detalhe: prefix/gw/dev/src/metric/proto/table/scope/type (25) | Y | Y | Y | Y | Y | Y | Y | PASS | API com scope/prefsrc/flags; drawer de rota; 0.1.10 instalada; browser 20261121-v0.1.10 (42 rotas, 0 console/HTTP) | – |
 
 ### A — Incidentes / Forense
@@ -68,20 +68,20 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| C-01 | Nenhum PASS sem evidência (29) | PARTIAL | C-FW-03 retorna PASS_OBSERVED nos dois ramos (compliance.py:112) | revisar regras |
-| C-02 | PASS_OBSERVED vs PASS_BEHAVIORAL (30) | PARTIAL | PASS_BEHAVIORAL inexistente (compliance.py:3) | adicionar estado |
-| C-03 | RFC 4787 REQ-5 com udp_timeout=30 s → POTENTIAL_DEVIATION (31) | NOT_IMPLEMENTED | veredito só olha `_stream` ≥120 → PASS (compliance.py:156-167) | corrigir + explicar |
-| C-04 | Teste por regra (input/evidence/expected) (32) | NOT_IMPLEMENTED | só 200 OK (test_api.py:188) | testes |
+| C-01 | Nenhum PASS sem evidência (29) | PASS | C-FW-03 sem PASS duplo; ICMP NAT = UNKNOWN até LAB; OpenVPN derivado da config observada; test_compliance_rules.py; 0.1.17 instalada; browser 20261121-v0.1.17 (42 rotas, 0 console/HTTP); docs/UI-REALITY-AUDIT.md | – |
+| C-02 | PASS_OBSERVED vs PASS_BEHAVIORAL (30) | PASS | estado PASS_BEHAVIORAL no motor e na UI (nenhum item o atinge sem LAB, por desenho) | – |
+| C-03 | RFC 4787 REQ-5 com udp_timeout=30 s → POTENTIAL_DEVIATION (31) | PASS | rule_nat_udp: observado 30 s × requisito 120 s, impacto descrito; host não alterado | – |
+| C-04 | Teste por regra (input/evidence/expected) (32) | PASS | test_compliance_rules.py | – |
 
 ### D — Auditoria / IP real
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| D-01 | IP real atrás do proxy (33) | PARTIAL | X-Real-IP só de 127.0.0.1/::1 (api/core.py:72-91); nginx sobrescreve com `$remote_addr` (packaging/nginx/fw-control.conf:18-27). Com Caddy → nginx, `$remote_addr` = Caddy local | confiar cadeia Caddy→nginx |
-| D-02 | Trusted proxy só local (34) | PARTIAL | idem; XFF ignorado (OK) | validar com teste |
-| D-03 | client_ip_real + proxy_ip em todo evento (35) | NOT_IMPLEMENTED | só `source_ip` (db.py:29) | migração de schema |
-| D-04 | IP em user.mfa.enroll (36) | NOT_IMPLEMENTED | security.py:340 sem IP | passar ctx |
-| D-05 | Explicar 172.16.0.1 / 127.0.0.1 (37) | NOT_IMPLEMENTED | hipótese: Caddy (proxy) e testes locais — não confirmada | investigar logs Caddy/nginx |
+| D-01 | IP real atrás do proxy (33) | PASS | Caddy envia X-Real-IP {remote_host} e remove XFF; API aceita só de 127.0.0.1; auditoria mostra 192.168.50.11 (VPN) | – |
+| D-02 | Trusted proxy só local (34) | PASS | TRUSTED_PROXIES={127.0.0.1,::1}; test_untrusted_peer_cannot_spoof | – |
+| D-03 | client_ip_real + proxy_ip em todo evento (35) | PASS | coluna audit.proxy_ip (migração 8), hash compatível; test_proxy_chain_and_mfa_enroll_ip | – |
+| D-04 | IP em user.mfa.enroll (36) | PASS | eventos sem IP herdam o IP real da requisição (logout/mfa/recovery) | – |
+| D-05 | Explicar 172.16.0.1 / 127.0.0.1 (37) | PASS | 127.0.0.1 = acesso direto local (túnel/testes); 172.16.0.1 = o próprio firewall via Caddy; vazio = CLI; Auditoria classifica a origem | – |
 
 ### E — Inteligência / Sessões
 
@@ -94,12 +94,12 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| P1-01 | Páginas operacionais abrem no OBSERVADO (40) | PARTIAL | Firewall, NAT, Routing, Interfaces, Zonas, Links, Redes Internas, VPN, Conexões abrem no observado; Objetos (/objetos) e QoS ainda no candidato/wizard | Objetos→address lists; QoS observado (P1-20) |
-| P1-02 | Header OBSERVADO/CANDIDATO/DIFF + OBSERVE ONLY (41) | PARTIAL | sem DIFF (PageHeader.tsx:14-18) | adicionar |
+| P1-01 | Páginas operacionais abrem no OBSERVADO (40) | PASS | todas as telas operacionais abrem no observado (Objetos e QoS incluídos); 0.1.17 instalada; browser 20261121-v0.1.17 (42 rotas, 0 console/HTTP); docs/UI-REALITY-AUDIT.md | – |
+| P1-02 | Header OBSERVADO/CANDIDATO/DIFF + OBSERVE ONLY (41) | PASS | badges observado/candidato/diff (→ Histórico) + OBSERVE ONLY na topbar; 0.1.18 instalada; browser 20261121-v0.1.18 (42 rotas, 0 console/HTTP) | – |
 | P1-03 | Firewall agrupado table/family/chain/hook (42) | PASS | rules_view + RulesExplorer (grupos por chain em ordem de avaliação); test_rules_view.py; 0.1.10 instalada; browser 20261121-v0.1.10 (42 rotas, 0 console/HTTP) | – |
 | P1-04 | Visão humana Source/Dest/Service/Action/Counters/Chain/Origin (43) | PASS | colunas Ação/Proto/Origem/Sport/Destino/Dport/In/Out/Estado/Pacotes/Bytes + frase humana no drawer | – |
 | P1-05 | Políticas default INPUT/FORWARD/OUTPUT (44) | PASS | PolicyStrip com semântica netfilter (drop em qualquer base chain = final; sem chain = accept implícito); test_default_policies_netfilter_semantics | – |
-| P1-06 | Origem por regra com evidência (incl. UFW) (45) | PARTIAL | por tabela (importer.py:16-23) | por regra |
+| P1-06 | Origem por regra com evidência (incl. UFW) (45) | PASS | manager por regra a partir do prefixo da chain (ufw-*, ts-*, f2b-*, …) ou do dono da tabela, com evidência no drawer; test_per_rule_origin_from_chain_prefix | – |
 | P1-07 | OPAQUE_UNMANAGED com raw só em Avançado (46) | PASS | badge OPQ + motivos; raw só no colapsável Avançado do drawer; test_opaque_rules_keep_raw_and_reason | – |
 | P1-08 | Counters só quando disponíveis (47) | PASS | packets/bytes do counter nft ou N/A; test_counters_never_invented | – |
 | P1-09 | Zonas inferidas + badge INFERRED (48-49) | PASS | WAN/LAN/VLAN20/VLAN30/VPN/TAILSCALE com evidência + tooltip INFERRED; 0.1.11 instalada; browser 20261121-v0.1.11 (42 rotas, 0 console/HTTP); test_network_view.py | – |
@@ -107,14 +107,14 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 | P1-11 | enp1s0 DOWN explicado (51) | PASS | 'Interfaces físicas sem papel comprovado': enp1s0 DOWN, carrier down, admin UP; 0.1.11 instalada; browser 20261121-v0.1.11 (42 rotas, 0 console/HTTP); test_network_view.py | – |
 | P1-12 | link-watch legado detectado (52) | PASS | arquivo lido (não executado), unit/cron verificados → dormant; resumo do cabeçalho e tabelas 101/102; 0.1.11 instalada; browser 20261121-v0.1.11 (42 rotas, 0 console/HTTP); test_network_view.py | – |
 | P1-13 | Redes internas observadas (53) | PASS | CIDR/gateway local/zona por segmento (LAN, VLAN20, VLAN30, VPN); 0.1.11 instalada; browser 20261121-v0.1.11 (42 rotas, 0 console/HTTP); test_network_view.py | – |
-| P1-14 | Quem serve DHCP/DNS (54) | PARTIAL | DNS: unbound (unit ativa + escuta no IP do segmento). DHCP: escuta 0.0.0.0:67 observada, processo não identificado pelo coletor; achado manual: dhcpd roda em session-7545.scope (fora do systemd) | identificar processo sem privilégio extra; owner avaliar o dhcpd fora de unit |
+| P1-14 | Quem serve DHCP/DNS (54) | PASS | /proc (sem privilégio): dhcpd pid/config/unit — sinaliza 'fora de unit systemd' (session-7545.scope); unbound.service; test_dhcp_process_outside_systemd_is_flagged; 0.1.18 instalada; browser 20261121-v0.1.18 (42 rotas, 0 console/HTTP) | – |
 | P1-15 | Interceptação DNS :53 (55) | PASS | REDIRECT tcp,udp/53 em enp4s0,enp4s0.20,enp4s0.30 (mooo_emerg/emerg_pre #2) exibido em Redes Internas; 0.1.11 instalada; browser 20261121-v0.1.11 (42 rotas, 0 console/HTTP); test_network_view.py | – |
-| P1-16 | Objetos observados (sets/ipsets) (56) | PARTIAL | /firewall/address-lists lista sets nft (0 no host); ipset não coletado | coletar ipset (op read-only) |
+| P1-16 | Objetos observados (sets/ipsets) (56) | PASS | sets nft listados (0 no host); ipset: módulo ip_set não carregado (lido de /proc/modules, sem executar ipset) | – |
 | P1-17 | Empty state de objetos (57) | PASS | "Nenhuma address list (set nftables) foi identificada no ruleset atual" + motivo + próximo passo; browser | – |
-| P1-18 | Proteção com métricas reais (58) | NOT_IMPLEMENTED | página estática (ProtectionPage.tsx) | endpoint |
-| P1-19 | Sem UNDER_ATTACK falso (59) | NOT_IMPLEMENTED | badge UNDER_ATTACK estático (ProtectionPage.tsx:8) | "Threat classification not enabled" |
-| P1-20 | QoS observado (qdisc/class/filter) (60) | NOT_IMPLEMENTED | qdisc coletado, não exposto; class/filter não coletados | endpoint + view |
-| P1-21 | Empty state QoS (61) | NOT_IMPLEMENTED | wizard | texto |
+| P1-18 | Proteção com métricas reais (58) | PASS | /observed/protection (conntrack, INVALID/drop acumulados, erros por interface, regras DROP com contador, bans f2b); 0.1.17 instalada; browser 20261121-v0.1.17 (42 rotas, 0 console/HTTP); docs/UI-REALITY-AUDIT.md | – |
+| P1-19 | Sem UNDER_ATTACK falso (59) | PASS | 'Classificação de ameaça não habilitada' explícito; nenhum estado de ataque inferido | – |
+| P1-20 | QoS observado (qdisc/class/filter) (60) | PARTIAL | qdisc por interface com estatísticas; class/filter NOT_OBSERVED (exigem listagem por interface) | coletar class/filter por interface |
+| P1-21 | Empty state QoS (61) | PASS | 'Nenhuma política QoS/Traffic Control observada nesta interface' | – |
 
 ### B — Logs
 
@@ -131,10 +131,10 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| F-01 | Sem gate duplicado (68) | NOT_IMPLEMENTED | QOS em GATES e NETWORK_GATES (gate.py:13-18) → chave React duplicada | deduplicar |
-| F-02 | Gates futuros = FUTURE (69) | NOT_IMPLEMENTED | só AUTORIZADO/NOT AUTHORIZED (SystemPage.tsx:29) | fase por gate |
-| G-01 | Empty state explicado (70) | NOT_IMPLEMENTED | "Nenhum registro." / "Nenhuma solicitação." | texto |
-| G-02 | "O que vai aparecer aqui" (71) | NOT_IMPLEMENTED | — | texto |
+| F-01 | Sem gate duplicado (68) | PASS | gate_catalog: QOS uma vez; test_gate_catalog_unique_and_future_marked | – |
+| F-02 | Gates futuros = FUTURE (69) | PASS | SD-WAN/bonding/bridging/QoS/XDP = FUTURE na tela Sistema | – |
+| G-01 | Empty state explicado (70) | PASS | Aprovações/Histórico explicam OBSERVE_ONLY | – |
+| G-02 | "O que vai aparecer aqui" (71) | PASS | solicitação, diff, solicitante, aprovador, status e resultado | – |
 
 ### P2 — UX
 
@@ -142,33 +142,33 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 |---|---|---|---|---|
 | P2-01 | Hostname completo + tooltip (72) | PASS | 0.1.6 instalada: hostname completo "fw-inframais" + tooltip com node_id; browser 20261121-v0.1.6 | – |
 | P2-02 | Usuário truncado + tooltip (73) | PASS | TopBar truncate + title/tooltip; visto no browser instalado | – |
-| P2-03 | Empty states com motivo + próximo passo (74) | PARTIAL | ver lista do agente (DataTable.tsx:13 genérico) | revisar |
-| P2-04 | Sem "sem dados"/"Nenhum registro" genérico (75) | PARTIAL | format.ts:2, pt-BR.ts:8, DataTable.tsx:13 … | trocar por textos específicos |
+| P2-03 | Empty states com motivo + próximo passo (74) | PASS | browser 0.1.17: nenhum empty state genérico em 42 rotas | – |
+| P2-04 | Sem "sem dados"/"Nenhum registro" genérico (75) | PASS | idem (verificado automaticamente no spec) | – |
 
 ### H / I / P3
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
 | H-01 | Não carregar veth/br_netfilter (76,79) | PASS (restrição) | `lsmod` sem veth/br_netfilter; fingerprint SAME kernel_modules | manter |
-| H-02 | docs/hard-stops/HS-1-VETH-MODULE.md (77-78) | NOT_IMPLEMENTED | diretório inexistente | escrever |
+| H-02 | docs/hard-stops/HS-1-VETH-MODULE.md (77-78) | PASS | documento com lsmod, o que muda/não muda, riscos, prova br_netfilter, rollback → READY_FOR_OWNER_APPROVAL | aprovação do owner |
 | I-01 | Sem download automático de dataset (80) | PASS (restrição) | nenhum código de download | manter |
-| I-02 | Runbook GEO-ASN-OFFLINE-DATASET (81-82) | NOT_IMPLEMENTED | ausente | escrever |
-| I-03 | Geo/ASN = NOT_AVAILABLE sem dataset (83) | PARTIAL | API "AUSENTE", UI EmptyState, sem valores falsos; sem teste | padronizar NOT_AVAILABLE + teste |
-| P3-01 | Readiness report VPN (85) | NOT_IMPLEMENTED | ausente | escrever |
-| P3-02 | Procedimento manual reconstruído (86) | PARTIAL | docs/05-vpn.md (30 linhas) | detalhar |
-| P3-03 | Create dry-run lado a lado (87) | PARTIAL | vpn.py:47-67; teste só create | tabela comparativa |
-| P3-04 | Revoke dry-run lado a lado (88) | PARTIAL | vpn.py:68-83; sem teste | teste + comparação |
+| I-02 | Runbook GEO-ASN-OFFLINE-DATASET (81-82) | PASS | docs/runbooks/GEO-ASN-OFFLINE-DATASET.md | – |
+| I-03 | Geo/ASN = NOT_AVAILABLE sem dataset (83) | PASS | API/UI sem valores falsos; test_asn_dataset_absent_is_not_available | – |
+| P3-01 | Readiness report VPN (85) | PASS | docs/gates/VPN_CLIENT_LIFECYCLE-READINESS.md → READY_FOR_OWNER_REVIEW: NO (falta LAB) | LAB |
+| P3-02 | Procedimento manual reconstruído (86) | PASS | mooo-vpn documentado no readiness | – |
+| P3-03 | Create dry-run lado a lado (87) | PASS | tabela manual×dry-run + test_create_dry_run_matches_procedure_and_executes_nothing | – |
+| P3-04 | Revoke dry-run lado a lado (88) | PASS | tabela + test_revoke_dry_run_crl_and_disconnect_on_cert_instance_only | – |
 | P3-05 | .ovpn equivalente no LAB (89) | BLOCKED_EXTERNAL | LAB indisponível (HS-1) | — |
-| P3-06 | Plano de backup PKI (90) | NOT_IMPLEMENTED | ausente | escrever |
+| P3-06 | Plano de backup PKI (90) | PASS | itens, permissões, validação e restore no readiness (não executado) | – |
 | P3-07 | Teste de ciclo VPN no LAB (91) | BLOCKED_EXTERNAL | LAB indisponível | — |
 
 ### Qualidade / evidência
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| Q-01 | UI-REALITY-AUDIT + screenshots (4-5) | PARTIAL | screenshots das 29 rotas (instalado); docs/BROWSER-QUALIFICATION.md; falta UI-REALITY-AUDIT por tela | escrever auditoria por tela |
+| Q-01 | UI-REALITY-AUDIT + screenshots (4-5) | PASS | docs/UI-REALITY-AUDIT.md + screenshots das 42 rotas (pacote instalado) | – |
 | Q-02 | BROWSER-QUALIFICATION (99-101) | PASS | docs/BROWSER-QUALIFICATION.md (pacote instalado, Playwright, 29 rotas) | repetir por bloco |
-| Q-03 | TEST-TRACEABILITY (93-94) | NOT_IMPLEMENTED | ausente | criar |
+| Q-03 | TEST-TRACEABILITY (93-94) | PASS | docs/TEST-TRACEABILITY.md (158 testes mapeados) | – |
 | Q-04 | Fingerprint por bloco (95-97) | PASS | PRE-REALITY-20261121T204602 | repetir por bloco |
 
 ## Contagem (requisitos objetivos)
@@ -211,3 +211,14 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 ## Atualização — drift/incidentes/logs (0.1.12)
 - **41 / 80 PASS** · PARTIAL 19 · NOT_IMPLEMENTED 18 · BLOCKED_EXTERNAL 2.
 - Fingerprint da janela 0.1.12: mudança EXTERNA (EXT-001, remoção do OpenVPN teste-ad por sessão root), não do produto.
+
+## Fechamento desta rodada (0.1.17)
+- **70 / 80 PASS** · PARTIAL 8 · NOT_IMPLEMENTED 0 · BLOCKED_EXTERNAL 2.
+- Pendentes: P0-06, P0-13, P0-14, P1-02, P1-06, P1-14, P1-16, P1-20, P3-05, P3-07.
+
+## Resultado final desta missão (0.1.18)
+- **76 / 80 PASS** · PARTIAL 2 · NOT_IMPLEMENTED 0 · BLOCKED_EXTERNAL 2.
+- Não-PASS: P0-06 (PARTIAL), P1-20 (PARTIAL), P3-05 (BLOCKED_EXTERNAL), P3-07 (BLOCKED_EXTERNAL).
+  - P0-06: escritores atribuídos por padrão de tabela/chain + unit ativa; descoberta por processo que escreve no netlink não implementada.
+  - P1-20: tc class/filter exigem listagem por interface (não coletados).
+  - P3-05/P3-07: dependem do LAB (HS-1 veth aguardando aprovação, ou LAB externo).

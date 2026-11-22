@@ -16,3 +16,10 @@
 3. Topbar sobrecarregada em 1440 px (OBSERVE ONLY sobre o pill CTRL; hostname "fw…").
 4. Sino com emoji (fonte sem glifo) → ícone lucide.
 5. Mobile: sidebar ocupava 100% → drawer Radix.
+
+## Fechamento (0.1.18)
+| SCREEN | AFTER | DATA REAL | RESPONSIVE | A11Y | STATUS |
+|---|---|---|---|---|---|
+| Shell, Dashboard, Firewall (Rules/NAT/Mangle/Raw/Serviços/Address Lists/Conexões), Routing, Interfaces, Zonas, Links, Redes Internas, VPN (8 abas + Login com Active Directory), Conexões, Logs, Incidentes, Forense, Proteção, QoS, Conformidade, Sistema, Objetos, Auditoria, Usuários | design system 2026 (tokens, Geist, lucide, Radix, Motion, ECharts) | sim (APIs /observed, /vpn, /logs) | desktop 1440 + mobile 390 (shell com drawer) | landmarks, foco visível, status sempre com texto, reduced-motion | **PASS** (browser 20261121-v0.1.18: 42 rotas, 0 console, 0 HTTP≥400, 0 empty genérico) |
+| Topologia, VLANs, Policy Routing, Ownership, Top Talkers, Geo, ASN, Histórico, Aprovações | componentes compartilhados (cabeçalho/página/botões/cartões) no padrão 2026 | sim | idem | idem | **PASS** |
+BEFORE: não capturado (0.1.4 substituída antes de haver navegador); referência = VISUAL-AUDIT-2026.md.

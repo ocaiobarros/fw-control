@@ -2,7 +2,7 @@
 
 > Leia este arquivo primeiro. Prompt vigente: `docs/prompts/FIREWALL_CONTROL_ENTERPRISE_PROMPT_v6.md`.
 
-**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign visual 2026 — fw-control **0.1.12 INSTALADO** (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**13/80 PASS**)
+**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign 2026 + VPN com Active Directory — fw-control **0.1.18 INSTALADO** (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**76/80 PASS**)
 **PRODUCT MODE:** OBSERVE_ONLY · **GATE:** ADOPTION_NOT_AUTHORIZED (todos os gates de firewall e networking fechados)
 
 ## DONE
@@ -34,6 +34,14 @@
 - PENDENTE OWNER: contas QA `qa-browser` (órfã, senha desconhecida, sem login possível) e `qa-browser2` (QA ativo; segredo só no
   scratchpad da sessão) — hierarquia impede remoção por API; desativar como owner/admin bootstrap.
 - NEXT: P0 drift (atribuição/diff/dedup) e routing agrupado; redesign telas na ordem §105 (Interfaces → Routing → Firewall …).
+
+## 2026-11-21 (fim do dia) — entregue
+- Todas as telas redesenhadas e abrindo no OBSERVADO; browser real no pacote instalado: 42 rotas, 0 erros (docs/UI-REALITY-AUDIT.md).
+- Drift com autoria/diff/dedup; logs do host (journald limitado); incidentes/forense; proteção/QoS/conformidade/sistema reais.
+- CHG-003: VPN com login do Active Directory (UDP 1195) + painel; helper LDAP dedicado (TCP só ao DC) e tela de configuração do AD.
+- Auditoria com IP real + proxy_ip; IP em mfa/logout.
+- Pendências: P0-06, P1-20 (PARTIAL); P3-05/07 (LAB). HS-1 documentado (docs/hard-stops/HS-1-VETH-MODULE.md) aguardando owner.
+- Achados para o owner: dhcpd fora de unit systemd (session-7545.scope); contas QA qa-browser/qa-browser2 a desativar; EXT-001.
 
 ## HARD STOPS (aguardando owner)
 | ID | Pedido | Motivo |
