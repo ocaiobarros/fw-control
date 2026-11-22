@@ -1,5 +1,5 @@
 import * as RDropdown from '@radix-ui/react-dropdown-menu';
-import { ChevronDown, Command as CommandIcon, Eye, LogOut, Rows3, Rows4, Search } from 'lucide-react';
+import { ChevronDown, Command as CommandIcon, Eye, LogOut, Menu, Rows3, Rows4, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useSystemInfo } from '../api/system';
 import { useAuth } from '../auth/AuthContext';
@@ -9,7 +9,7 @@ import { ConnectionStatus } from './ConnectionStatus';
 import { NotificationCenter } from './NotificationCenter';
 import { HealthStrip } from './shell/HealthStrip';
 
-export function TopBar({ onPalette }: { onPalette: () => void }) {
+export function TopBar({ onPalette, onMenu }: { onPalette: () => void; onMenu?: () => void }) {
   const info = useSystemInfo();
   const { user, logout } = useAuth();
   const { mode, setMode } = useTheme();
@@ -18,37 +18,39 @@ export function TopBar({ onPalette }: { onPalette: () => void }) {
   const name = user?.display_name || user?.username || '';
   return (
     <header className="no-print sticky top-0 z-30 flex h-[var(--topbar-h)] items-center gap-3 border-b border-subtle bg-[color-mix(in_oklab,var(--canvas)_88%,transparent)] px-3 backdrop-blur-md">
+      <button type="button" onClick={onMenu} className="grid size-8 place-items-center rounded-md text-fg-secondary hover:bg-[var(--hover)] md:hidden" aria-label="Abrir menu"><Menu className="size-4" /></button>
       {/* hostname: nunca desaparece; truncado visualmente com o nome completo no tooltip */}
       <Tip content={host ? `Host gerenciado: ${host}${info.data?.node_id && info.data.node_id !== host ? ` (nó ${info.data.node_id})` : ''}` : 'Hostname ainda não carregado'}>
-        <span className="flex min-w-0 max-w-[260px] shrink items-center gap-2 rounded-md px-1.5 py-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-fg-tertiary">host</span>
+        <span className="flex min-w-0 max-w-[240px] shrink-0 items-center gap-2 rounded-md px-1.5 py-1">
+          <span className="hidden font-mono text-[10px] uppercase tracking-[0.12em] text-fg-tertiary sm:inline">host</span>
           <span className="truncate font-mono text-[12.5px] font-medium text-fg-strong">{host ?? 'UNKNOWN'}</span>
         </span>
       </Tip>
-      <span className="h-5 w-px bg-[var(--border-subtle)]" />
-      <HealthStrip />
-      <span className="flex-1" />
+      <span className="hidden h-5 w-px bg-[var(--border-subtle)] md:block" />
+      <span className="hidden min-w-0 md:flex"><HealthStrip /></span>
+      <span className="min-w-2 flex-1" />
       <Tip content="ADOPTION_NOT_AUTHORIZED: o produto apenas observa. Nenhuma alteração é aplicada ao firewall.">
-        <span><SemBadge sem="inspect"><Eye className="size-3" /> observe only</SemBadge></span>
+        <span className="shrink-0"><SemBadge sem="inspect" className="whitespace-nowrap"><Eye className="size-3" /><span className="hidden sm:inline"> observe only</span></SemBadge></span>
       </Tip>
       <ConnectionStatus />
       <button
         type="button"
         onClick={onPalette}
         aria-keyshortcuts="Control+K"
-        className="group flex h-7 w-[min(28vw,280px)] items-center gap-2 rounded-md bg-surface-2 px-2 text-[12px] text-fg-tertiary shadow-[inset_0_0_0_1px_var(--border-subtle)] transition-colors hover:text-fg-secondary hover:shadow-[inset_0_0_0_1px_var(--border-strong)]"
+        aria-label="Buscar (Ctrl+K)"
+        className="group flex h-7 w-8 shrink-0 items-center justify-center gap-2 md:w-[180px] md:justify-start 2xl:w-[260px] rounded-md bg-surface-2 px-2 text-[12px] text-fg-tertiary shadow-[inset_0_0_0_1px_var(--border-subtle)] transition-colors hover:text-fg-secondary hover:shadow-[inset_0_0_0_1px_var(--border-strong)]"
       >
         <Search className="size-3.5" />
-        <span className="truncate">IP, CIDR, regra, interface…</span>
-        <kbd className="ml-auto flex items-center gap-0.5 rounded bg-surface-3 px-1 font-mono text-[10px] text-fg-secondary">
+        <span className="hidden truncate md:inline">IP, CIDR, regra, interface…</span>
+        <kbd className="ml-auto hidden md:flex items-center gap-0.5 rounded bg-surface-3 px-1 font-mono text-[10px] text-fg-secondary">
           <CommandIcon className="size-2.5" />K
         </kbd>
       </button>
       <NotificationCenter />
       <RDropdown.Root>
-        <RDropdown.Trigger className="flex h-7 max-w-[180px] items-center gap-2 rounded-md px-1.5 text-[12.5px] text-fg hover:bg-[var(--hover)]">
+        <RDropdown.Trigger className="flex h-7 max-w-[150px] shrink-0 items-center gap-2 rounded-md px-1.5 text-[12.5px] text-fg hover:bg-[var(--hover)]">
           <span className="grid size-5 shrink-0 place-items-center rounded-full bg-surface-3 font-mono text-[10px] font-semibold uppercase text-fg-strong">{name.slice(0, 1) || '?'}</span>
-          <span className="truncate" title={name}>{name}</span>
+          <span className="hidden truncate md:inline" title={name}>{name}</span>
           <ChevronDown className="size-3 shrink-0 text-fg-tertiary" />
         </RDropdown.Trigger>
         <RDropdown.Portal>

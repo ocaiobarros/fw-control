@@ -94,7 +94,7 @@ function Panel({ title, icon: Icon, right, children, className, bodyClass }: {
 }) {
   return (
     <motion.section variants={rise} className={cn('min-w-0 rounded-[10px] bg-surface-1 shadow-[inset_0_0_0_1px_var(--border-subtle)]', className)}>
-      <header className="flex h-9 items-center gap-2 border-b border-subtle px-3">
+      <header className="flex min-h-9 flex-wrap items-center gap-2 border-b border-subtle px-3 py-1">
         <Icon className="size-3.5 text-fg-tertiary" />
         <h2 className="m-0 text-[12px] font-semibold uppercase tracking-[0.08em] text-fg-secondary">{title}</h2>
         <span className="flex-1" />
@@ -138,7 +138,7 @@ function HeroMetrics() {
               {t.label}
             </div>
             <div className="mt-1.5 flex items-baseline gap-2">
-              <AnimatedNumber value={t.value} format={t.fmt} className="text-[var(--fs-metric)] font-semibold leading-none tracking-tight text-fg-strong" />
+              <AnimatedNumber value={t.value} format={t.fmt} className="text-[length:var(--fs-metric)] font-semibold leading-none tracking-tight text-fg-strong" />
             </div>
             <div className="mt-2 h-6">
               {t.bar != null ? (

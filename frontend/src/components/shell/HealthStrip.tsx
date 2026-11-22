@@ -5,11 +5,11 @@ import type { HealthDimension } from '../../api/types';
 import { cn, semOf, semText, StatusDot } from '../../ui/primitives';
 import { useLive } from '../LiveContext';
 
-const DIMS: { id: HealthDimension; label: string; what: string }[] = [
-  { id: 'data_plane', label: 'Data Plane', what: 'Encaminhamento, rota default, conntrack, carrier dos enlaces.' },
-  { id: 'manageability', label: 'Manageability', what: 'Gerenciadores do ruleset, drift, regras opacas, adoption gate.' },
-  { id: 'observability', label: 'Observability', what: 'Coletor progredindo, snapshot recente, journal.' },
-  { id: 'control_plane', label: 'Control Plane', what: 'API e integridade do banco de controle.' },
+const DIMS: { id: HealthDimension; label: string; short: string; what: string }[] = [
+  { id: 'data_plane', label: 'Data Plane', short: 'Data', what: 'Encaminhamento, rota default, conntrack, carrier dos enlaces.' },
+  { id: 'manageability', label: 'Manageability', short: 'Mgmt', what: 'Gerenciadores do ruleset, drift, regras opacas, adoption gate.' },
+  { id: 'observability', label: 'Observability', short: 'Obs', what: 'Coletor progredindo, snapshot recente, journal.' },
+  { id: 'control_plane', label: 'Control Plane', short: 'Ctrl', what: 'API e integridade do banco de controle.' },
 ];
 
 /** Faixa global de saúde (4 dimensões independentes). Clique = detalhe com cada checagem e evidência. */
@@ -17,7 +17,7 @@ export function HealthStrip({ compact = false }: { compact?: boolean }) {
   const h = useHealth();
   const { snapshot } = useLive();
   return (
-    <div className="flex min-w-0 items-center gap-1" role="group" aria-label="Saúde por dimensão">
+    <div className="flex min-w-0 shrink items-center gap-0.5 overflow-hidden" role="group" aria-label="Saúde por dimensão">
       {DIMS.map((d) => {
         const state = (snapshot?.subsystems[d.id] as string | undefined) ?? h.data?.dimensions?.[d.id] ?? h.data?.subsystems[d.id]?.state ?? 'UNKNOWN';
         const sem = semOf(state);
@@ -29,7 +29,7 @@ export function HealthStrip({ compact = false }: { compact?: boolean }) {
               aria-label={`${d.label}: ${state}`}
             >
               <StatusDot sem={sem} live={sem !== 'allow' && sem !== 'unknown'} />
-              {!compact && <span className="hidden text-[10.5px] font-medium uppercase tracking-[0.08em] text-fg-tertiary xl:inline">{d.label}</span>}
+              {!compact && <span className="whitespace-nowrap text-[10.5px] font-medium uppercase tracking-[0.08em] text-fg-tertiary">{d.short}</span>}
               <AnimatePresence mode="popLayout" initial={false}>
                 <motion.span
                   key={state}
@@ -37,9 +37,10 @@ export function HealthStrip({ compact = false }: { compact?: boolean }) {
                   animate={{ y: 0, opacity: 1 }}
                   exit={{ y: -6, opacity: 0 }}
                   transition={{ duration: 0.16 }}
-                  className={cn('font-mono text-[11px] font-semibold', semText(sem))}
+                  className={cn('whitespace-nowrap font-mono text-[11px] font-semibold', semText(sem))}
                 >
-                  {compact ? d.label.split(' ')[0].toUpperCase() : state}
+                  <span className="2xl:hidden">{state === 'OPERATIONAL' ? 'OK' : state}</span>
+                  <span className="hidden 2xl:inline">{state}</span>
                 </motion.span>
               </AnimatePresence>
             </RPopover.Trigger>

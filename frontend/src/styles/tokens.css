@@ -3,8 +3,21 @@
  * Dark-first. Toda cor tem significado; componentes nunca usam valores literais.
  * Tailwind v4 entra só com theme+utilities (sem preflight) para conviver com o CSS legado durante a migração.
  */
+@layer theme, base, legacy, utilities;
 @import "tailwindcss/theme.css" layer(theme);
+/* CSS legado em camada própria: perde para os utilitários (antes vencia por estar fora de layer). */
+@import "../design-system/base.css" layer(legacy);
+@import "../design-system/components.css" layer(legacy);
 @import "tailwindcss/utilities.css" layer(utilities);
+
+/* Reset mínimo só para elementos com classe (componentes novos); legado mantém seus estilos. */
+@layer base {
+  :where(ul, ol)[class] { list-style: none; margin: 0; padding: 0; }
+  :where(a)[class] { color: inherit; text-decoration: none; }
+  :where(button)[class] { appearance: none; background: transparent; border: 0; color: inherit; font: inherit; margin: 0; padding: 0; cursor: pointer; text-align: inherit; }
+  :where(h1, h2, h3, p, dl, dd)[class] { margin: 0; }
+  :where(select)[class] { font: inherit; color: inherit; }
+}
 
 :root {
   /* ---------- superfícies (escuro = padrão) ---------- */

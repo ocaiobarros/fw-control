@@ -1,0 +1,18 @@
+# VISUAL QUALIFICATION 2026
+
+> BEFORE: **não capturado**. A versão 0.1.4 foi substituída antes de haver navegador no host (libs do Chromium aprovadas depois).
+> A referência BEFORE é a auditoria de source (`VISUAL-AUDIT-2026.md`). AFTER: pacote 0.1.5 instalado + iterações por
+> interceptação de assets (API real instalada), `/var/lib/fwctl-build/evidence/{20261121-v0.1.5,iter1,iter2,iter3}/`.
+
+| SCREEN | BEFORE | AFTER | DATA REAL | RESPONSIVE | A11Y | PERFORMANCE | STATUS |
+|---|---|---|---|---|---|---|---|
+| App shell | só source (tema claro, 33 itens planos, node_id no lugar do hostname, sem ícones) | sidebar agrupada + FUTURE, topbar com hostname completo (tooltip), faixa de 4 dimensões com evidência por checagem, OBSERVE ONLY, densidade, transição de rota | sim (health/dimensions da API) | desktop ok; mobile com drawer (iter3) | landmarks, aria-label, foco visível, reduced-motion | – | **PARTIAL**: iter3 ainda não empacotada (0.1.5 instalada tem hostname truncado "fw…") |
+| Dashboard | grid de widgets iguais, Top por bytes (0 B) | macro → meso → interfaces → micro; ECharts RX/TX; findings críticos; drawer de interface | sim: enp1s0 NO CARRIER, conntrack 0,5–0,9%, VPN 3, top por sessões, "bytes N/A" | 1440 ok; 390 ok (iter3) | status sempre com texto; tooltips; reduced-motion | chunk echarts 200 KB gz (lazy na rota) | **PARTIAL**: mesmo motivo acima |
+| Demais 27 telas | – | herdam tokens/shell; layout próprio ainda legado | – | – | – | – | NOT STARTED (ordem §105) |
+
+## Problemas encontrados SÓ com browser real (corrigidos)
+1. CSS legado fora de `@layer` vencia os utilitários Tailwind (h2 gigantes, links sublinhados, bullets, botões nativos com borda branca). Correção: legado em `@layer legacy` + reset mínimo em `@layer base`.
+2. `text-[var(--fs-metric)]` interpretado como cor → `text-[length:var(--fs-metric)]`.
+3. Topbar sobrecarregada em 1440 px (OBSERVE ONLY sobre o pill CTRL; hostname "fw…").
+4. Sino com emoji (fonte sem glifo) → ícone lucide.
+5. Mobile: sidebar ocupava 100% → drawer Radix.

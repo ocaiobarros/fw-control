@@ -7,18 +7,19 @@ import { load, save } from '../lib/storage';
 import { NAV_GROUPS, type NavItem } from '../nav';
 import { cn, Tip } from '../ui/primitives';
 
-export function Sidebar() {
+export function Sidebar({ mobile = false, onNavigate }: { mobile?: boolean; onNavigate?: () => void } = {}) {
   const { can } = useAuth();
-  const [collapsed, setCollapsed] = useState<boolean>(() => load('sidebar.collapsed', false));
+  const [stored, setCollapsed] = useState<boolean>(() => load('sidebar.collapsed', false));
+  const collapsed = mobile ? false : stored;
   const toggle = () => {
-    setCollapsed(!collapsed);
-    save('sidebar.collapsed', !collapsed);
+    setCollapsed(!stored);
+    save('sidebar.collapsed', !stored);
   };
   return (
     <motion.nav
       aria-label="Navegação principal"
-      className="no-print sticky top-0 z-20 flex h-screen shrink-0 flex-col border-r border-subtle bg-surface-1"
-      animate={{ width: collapsed ? 56 : 232 }}
+      className={cn('no-print z-20 h-screen shrink-0 flex-col border-r border-subtle bg-surface-1', mobile ? 'flex' : 'sticky top-0 hidden md:flex')}
+      animate={{ width: collapsed ? 56 : mobile ? 264 : 232 }}
       initial={false}
       transition={{ type: 'spring', stiffness: 420, damping: 40 }}
     >
@@ -47,7 +48,7 @@ export function Sidebar() {
               )}
               <ul className="space-y-px">
                 {items.map((i) => (
-                  <Entry key={i.path} item={i} collapsed={collapsed} />
+                  <Entry key={i.path} item={i} collapsed={collapsed} onNavigate={onNavigate} />
                 ))}
               </ul>
             </div>
@@ -55,7 +56,7 @@ export function Sidebar() {
         })}
       </div>
 
-      <button
+      {!mobile && <button
         type="button"
         onClick={toggle}
         className="flex h-10 items-center gap-2 border-t border-subtle px-4 text-[12px] text-fg-tertiary transition-colors hover:text-fg"
@@ -63,12 +64,12 @@ export function Sidebar() {
       >
         {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
         {!collapsed && 'Recolher'}
-      </button>
+      </button>}
     </motion.nav>
   );
 }
 
-function Entry({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
+function Entry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate?: () => void }) {
   const Icon = item.icon;
   if (item.future) {
     return (
@@ -90,6 +91,7 @@ function Entry({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   const link = (
     <NavLink
       to={item.path}
+      onClick={onNavigate}
       end={item.path === '/' || item.path === '/rede'}
       className={({ isActive }) =>
         cn(

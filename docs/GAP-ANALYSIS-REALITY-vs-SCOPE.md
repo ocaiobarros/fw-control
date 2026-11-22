@@ -40,17 +40,17 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 | ID | FEATURE (item) | S | A | RD | M/R | BR | T | PK | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| P0-01 | Detectar nf_conntrack_acct (8) | Y | Y | Y | – | – | Y | N | PARTIAL | accounting.py; sysctl op lê acct; `GET /observed/accounting`; test_accounting.py | build+install do pacote; browser |
-| P0-02 | Top por sessões quando acct OFF + aviso (8,38) | Y | Y | Y | Y | BLK | Y | N | PARTIAL | `/intel/top?metric=` cai p/ sessions + `warning`; IntelPage TopRanking + AccountingNotice; accounting.test.tsx | pacote; browser |
-| P0-03 | bytes = N/A, nunca 0 B (8,39) | Y | Y | Y | Y | BLK | Y | N | PARTIAL | `_sum_counter` → None; `ctBytes()` → N/A em Intel/Overview/Sessões/ASN/Geo | pacote; browser |
-| P0-04 | Testes acct ON/OFF (9) | – | – | – | – | – | Y | – | PARTIAL | test_accounting.py (12 casos, ON/OFF parametrizado na API); accounting.test.tsx (3) | ok exceto browser |
+| P0-01 | Detectar nf_conntrack_acct (8) | Y | Y | Y | – | – | Y | Y | PASS | host: acct=0 → observed/accounting.json state=OFF, 362 fluxos; 0.1.5 instalada; browser real 20261121-v0.1.5 (0 console/0 HTTP≥400, sem "0 B" em 29 rotas) | – |
+| P0-02 | Top por sessões quando acct OFF + aviso (8,38) | Y | Y | Y | Y | Y | Y | Y | PASS | Dashboard/Top Talkers ordenados por sessões, badge "bytes N/A"; 0.1.5 instalada; browser real 20261121-v0.1.5 (0 console/0 HTTP≥400, sem "0 B" em 29 rotas) | – |
+| P0-03 | bytes = N/A, nunca 0 B (8,39) | Y | Y | Y | Y | Y | Y | Y | PASS | results.json shows_zero_bytes=false em todas as rotas; 0.1.5 instalada; browser real 20261121-v0.1.5 (0 console/0 HTTP≥400, sem "0 B" em 29 rotas) | – |
+| P0-04 | Testes acct ON/OFF (9) | – | – | – | – | Y | Y | Y | PASS | test_accounting.py (12), accounting.test.tsx (3), visual-qualification.spec.ts (0 B) | – |
 | P0-05 | Drift: EXPECTED/UNEXPECTED/UNKNOWN_ORIGIN (10-13) | N | N | N | – | – | N | N | NOT_IMPLEMENTED | hash compare (collector.py:106-122) | classificador |
 | P0-06 | Writers por discovery real, sem hardcode (11) | N | N | N | – | – | N | N | NOT_IMPLEMENTED | owners estáticos (importer.py:16-23); lista "dormant" fixa (routes_data.py:211) | discovery de units/scripts |
 | P0-07 | Drift com BEFORE/AFTER e objetos alterados (14) | N | N | N | – | – | N | N | NOT_IMPLEMENTED | só hashes guardados | armazenar ruleset canônico + diff |
 | P0-08 | Dedup (occurrences/first/last) (15) | N | N | N | – | – | N | N | NOT_IMPLEMENTED | 96 eventos idênticos em history.db | agrupar por assinatura |
 | P0-09 | Testes do drift (7 cenários) (16) | – | – | – | – | – | N | – | NOT_IMPLEMENTED | nenhum | escrever |
-| P0-10 | DATA_PLANE_HEALTH ≠ MANAGEABILITY (17-20) | P | P | Y | – | – | N | N | PARTIAL | `_health` mistura drift no data_plane, sem manageability (routes_data.py:62-105) | 4 dimensões |
-| P0-11 | Health UI em 4 dimensões (21) | P | P | Y | Y | BLK | N | N | PARTIAL | HealthPanel.tsx:5-8 | adaptar |
+| P0-10 | DATA_PLANE_HEALTH ≠ MANAGEABILITY (17-20) | Y | Y | Y | – | Y | Y | Y | PASS | /system/health.dimensions; MULTIPLE_MANAGERS/drift/opaque → MANAGEABILITY ATTENTION; data plane só ATTENTION por enp1s0 sem carrier; test_health.py (5) | – |
+| P0-11 | Health UI em 4 dimensões (21) | Y | Y | Y | Y | Y | Y | Y | PASS | HealthStrip (Data/Mgmt/Obs/Ctrl) com popover de checagens; derive.test.ts; screenshot dashboard | – |
 | P0-12 | Rotas agrupadas por tabela, main primeiro (22) | N | Y | Y | Y | BLK | N | Y | NOT_IMPLEMENTED | tabela plana (RoutingPage.tsx:9-57) | agrupar |
 | P0-13 | Table 52 Tailscale recolhível (23) | N | P | Y | Y | BLK | N | N | NOT_IMPLEMENTED | — | grupo recolhível |
 | P0-14 | Filtros table/family/proto/iface/type/source (24) | P | Y | Y | Y | BLK | N | N | PARTIAL | só família (RoutingPage.tsx:21) | completar |
@@ -87,8 +87,8 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| E-01 | "Por bytes" indisponível sem acct; default sessões (38) | PARTIAL | IntelPage: default Por sessões, Por bytes desabilitado com motivo | pacote; browser |
-| E-02 | N/A em vez de 0 B (39) | PARTIAL | ctBytes() em todas as 6 ocorrências | pacote; browser |
+| E-01 | "Por bytes" indisponível sem acct; default sessões (38) | PASS | Top Talkers: Por sessões default, Por bytes desabilitado com motivo; 0.1.5 instalada; browser real 20261121-v0.1.5 (0 console/0 HTTP≥400, sem "0 B" em 29 rotas) | – |
+| E-02 | N/A em vez de 0 B (39) | PASS | ctBytes() nas 6 ocorrências; nenhum "0 B" no browser | – |
 
 ### P1 — Toda tela abre no observado
 
@@ -140,8 +140,8 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| P2-01 | Hostname completo + tooltip (72) | NOT_IMPLEMENTED | TopBar.tsx:21 mostra node_id; tooltip fixo | corrigir |
-| P2-02 | Usuário truncado + tooltip (73) | NOT_IMPLEMENTED | TopBar.tsx:27 | corrigir |
+| P2-01 | Hostname completo + tooltip (72) | PARTIAL | source: hostname real + tooltip com node_id; 0.1.5 instalada ainda trunca em "fw…" (corrigido em iter3, não empacotado) | empacotar |
+| P2-02 | Usuário truncado + tooltip (73) | PASS | TopBar truncate + title/tooltip; visto no browser instalado | – |
 | P2-03 | Empty states com motivo + próximo passo (74) | PARTIAL | ver lista do agente (DataTable.tsx:13 genérico) | revisar |
 | P2-04 | Sem "sem dados"/"Nenhum registro" genérico (75) | PARTIAL | format.ts:2, pt-BR.ts:8, DataTable.tsx:13 … | trocar por textos específicos |
 
@@ -166,8 +166,8 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| Q-01 | UI-REALITY-AUDIT + screenshots (4-5) | BLOCKED_EXTERNAL | sem navegador; Chromium exige aprovação do owner | pedir aprovação |
-| Q-02 | BROWSER-QUALIFICATION (99-101) | BLOCKED_EXTERNAL | idem | idem |
+| Q-01 | UI-REALITY-AUDIT + screenshots (4-5) | PARTIAL | screenshots das 29 rotas (instalado); docs/BROWSER-QUALIFICATION.md; falta UI-REALITY-AUDIT por tela | escrever auditoria por tela |
+| Q-02 | BROWSER-QUALIFICATION (99-101) | PASS | docs/BROWSER-QUALIFICATION.md (pacote instalado, Playwright, 29 rotas) | repetir por bloco |
 | Q-03 | TEST-TRACEABILITY (93-94) | NOT_IMPLEMENTED | ausente | criar |
 | Q-04 | Fingerprint por bloco (95-97) | PASS | PRE-REALITY-20261121T204602 | repetir por bloco |
 
@@ -194,3 +194,9 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 - Backend 81 passed (+12) · Frontend 26 passed (+3) · tsc OK.
 - Nada empacotado/instalado ainda: P0-01..04/E-01/E-02 ficam PARTIAL até PACKAGE→INSTALLED→BROWSER.
 - **3 / 80 PASS.**
+
+## Atualização — 0.1.5 instalada + browser real (2026-11-21 21:35)
+
+- Fingerprints: PRE-015-20261121T212253 → POST-015-20261121T212355: **NO UNAUTHORIZED CHANGE** (apt de libs do Chromium e dpkg do produto não alteram rede/módulos/listeners).
+- Backend 86 · Frontend 35 · Playwright (instalado) 29/29 rotas, 0 erros.
+- Contagem recalculada a partir das linhas: **13 / 80 PASS** · PARTIAL 23 · NOT_IMPLEMENTED 42 · BLOCKED_EXTERNAL 2.

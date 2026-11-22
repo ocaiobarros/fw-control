@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import * as Dialog from '@radix-ui/react-dialog';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { TipProvider } from '../ui/primitives';
 import { useAuth } from '../auth/AuthContext';
@@ -21,6 +22,7 @@ export function AppShell() {
   const { can } = useAuth();
   const reduced = useReducedMotionPref();
   const [palette, setPalette] = useState(false);
+  const [menu, setMenu] = useState(false);
   useEffect(() => {
     document.documentElement.dataset.motion = reduced ? 'off' : 'on';
   }, [reduced]);
@@ -66,7 +68,7 @@ export function AppShell() {
         <div className="flex min-h-screen bg-canvas">
           <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col">
-            <TopBar onPalette={() => setPalette(true)} />
+            <TopBar onPalette={() => setPalette(true)} onMenu={() => setMenu(true)} />
             <ObserveBanner />
             <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
               <AnimatePresence mode="wait" initial={false}>
@@ -85,6 +87,15 @@ export function AppShell() {
             </main>
           </div>
         </div>
+        <Dialog.Root open={menu} onOpenChange={setMenu}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="fixed inset-0 z-[70] bg-black/60 md:hidden" />
+            <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-[71] outline-none md:hidden">
+              <Dialog.Title className="sr-only">Menu</Dialog.Title>
+              <Sidebar mobile onNavigate={() => setMenu(false)} />
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
         <CandidateBar />
         <ConflictDialog />
         <ReauthDialog />

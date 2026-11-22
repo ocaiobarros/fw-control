@@ -1,6 +1,4 @@
-import '../styles/tokens.css';
-import './base.css';
-import './components.css';
+import '../styles/tokens.css'; // inclui base.css/components.css na camada `legacy`
 
 export { Button, IconButton } from './Button';
 export { Tooltip, Popover } from './Tooltip';

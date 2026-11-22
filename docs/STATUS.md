@@ -2,7 +2,7 @@
 
 > Leia este arquivo primeiro. Prompt vigente: `docs/prompts/FIREWALL_CONTROL_ENTERPRISE_PROMPT_v6.md`.
 
-**CURRENT MILESTONE:** M8 concluído — fw-control 0.1.3 INSTALADO e em execução (OBSERVE_ONLY)
+**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign visual 2026 — fw-control **0.1.5 INSTALADO** (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**13/80 PASS**)
 **PRODUCT MODE:** OBSERVE_ONLY · **GATE:** ADOPTION_NOT_AUTHORIZED (todos os gates de firewall e networking fechados)
 
 ## DONE
@@ -25,6 +25,15 @@
 - Acesso: https://fwcontrol.inframais.srv.br (Caddy existente, tls internal, só LAN/VPN/Tailscale; autorizado pelo owner 2026-11-21)
 - Alternativa: `ssh -L 8743:127.0.0.1:8744 <usuario>@<firewall>` → http://127.0.0.1:8743 (a API serve a SPA)
 - Prova pós-instalação: única diferença = listener autorizado `127.0.0.1:8744` (POST-INSTALL-20261121T180210)
+
+## 2026-11-21 — correção de rumo / redesign
+- DONE: verdade do accounting (acct=0 → sessões, bytes N/A), health em 4 dimensões (ownership ≠ data plane), fix rc=-9 do helper,
+  React 19.3 + Tailwind 4.1 + Radix + lucide + Geist + ECharts (aprovado), shell + dashboard de observabilidade, qualificação Playwright
+  no pacote instalado (29 rotas, 0 erros). Libs do Chromium via apt (aprovado).
+- PARTIAL: hostname/mobile corrigidos no source após a instalação (precisa 0.1.6); demais telas ainda no layout legado.
+- PENDENTE OWNER: contas QA `qa-browser` (órfã, senha desconhecida, sem login possível) e `qa-browser2` (QA ativo; segredo só no
+  scratchpad da sessão) — hierarquia impede remoção por API; desativar como owner/admin bootstrap.
+- NEXT: P0 drift (atribuição/diff/dedup) e routing agrupado; redesign telas na ordem §105 (Interfaces → Routing → Firewall …).
 
 ## HARD STOPS (aguardando owner)
 | ID | Pedido | Motivo |
