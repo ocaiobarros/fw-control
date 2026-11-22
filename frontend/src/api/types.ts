@@ -56,7 +56,7 @@ export interface ObservedInterface {
   rx_pps: number | null; tx_pps: number | null; speed_mbps: number | null; duplex: string | null;
 }
 export interface Observed<T> { source: Source; collected_at?: string | null; items: T[] }
-export interface ObservedRoute { family: 4 | 6; table: string | number; dst: string; gateway: string | null; dev: string | null; proto: string | null; metric: number | null; type: string }
+export interface ObservedRoute { family: 4 | 6; table: string | number; dst: string; gateway: string | null; dev: string | null; proto: string | null; metric: number | null; type: string; scope?: string | null; prefsrc?: string | null; flags?: string[] }
 export interface ObservedRule { family: 4 | 6; priority: number; selector: Record<string, string>; action: string; table: string | number | null }
 export interface ObservedRoutes extends Observed<ObservedRoute> { rules: ObservedRule[] }
 export interface ImportedRule {

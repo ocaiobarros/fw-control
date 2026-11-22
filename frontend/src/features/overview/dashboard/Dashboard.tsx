@@ -164,7 +164,7 @@ function HeroMetrics() {
 }
 
 /** Sparkline só com histórico real (≥ 2 pontos). Gaps (null) quebram a linha. */
-function Sparkline({ values, sem, height = 24 }: { values: (number | null)[]; sem: Sem; height?: number }) {
+export function Sparkline({ values, sem, height = 24 }: { values: (number | null)[]; sem: Sem; height?: number }) {
   const reduce = useReducedMotion();
   const pts = values.map((v, i) => ({ v, i })).filter((p): p is { v: number; i: number } => p.v != null);
   if (pts.length < 2) return <span className="font-mono text-[10px] text-fg-tertiary">sem histórico ainda</span>;
@@ -392,7 +392,7 @@ function InterfacesStrip() {
   );
 }
 
-function ifaceState(i: ObservedInterface): { label: string; sem: Sem; why: string } {
+export function ifaceState(i: ObservedInterface): { label: string; sem: Sem; why: string } {
   const up = i.flags.includes('UP');
   const carrier = i.flags.includes('LOWER_UP');
   if (up && carrier) return { label: 'UP', sem: 'allow', why: 'Administrativamente UP com carrier.' };
@@ -450,7 +450,7 @@ function IfaceCard({ i, history, onOpen }: { i: ObservedInterface; history: Retu
   );
 }
 
-function IfaceDrawer({ i, onClose, history }: { i: ObservedInterface | null; onClose: () => void; history: ReturnType<typeof useLive>['history'] }) {
+export function IfaceDrawer({ i, onClose, history }: { i: ObservedInterface | null; onClose: () => void; history: ReturnType<typeof useLive>['history'] }) {
   const pts = useMemo(() => (i ? trafficSeries(history, i.name, 5 * 60_000) : []), [history, i]);
   const option = useMemo<EOption>(() => {
     const b = baseOption() as Record<string, unknown>;

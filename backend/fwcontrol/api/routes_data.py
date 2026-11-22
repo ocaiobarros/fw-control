@@ -186,10 +186,15 @@ def register(app, st, ready, perm):
 
     @app.get("/api/v1/observed/routes")
     def routes(ctx: Ctx = Depends(perm("routing.read"))):
-        items = [{"family": fam, "table": r.get("table", "main"), "dst": r.get("dst"), "gateway": r.get("gateway"),
-                  "dev": r.get("dev"), "proto": r.get("protocol"), "metric": r.get("metric"), "type": r.get("type", "unicast")}
-                 for fam, name in ((4, "routes4"), (6, "routes6")) for r in (need(name) or [])
-                 if not (fam == 4 and ":" in (r.get("dst") or ""))]
+        def _fam(listed, r):   # a família vem do endereço (dst/gateway/prefsrc), não da lista de origem
+            addr = " ".join(str(r.get(k) or "") for k in ("dst", "gateway", "prefsrc"))
+            return 6 if ":" in addr else 4 if any(ch.isdigit() for ch in addr) else listed
+        items = [{"family": _fam(fam, r), "table": r.get("table", "main"), "dst": r.get("dst"), "gateway": r.get("gateway"),
+                  "dev": r.get("dev"), "proto": r.get("protocol"), "metric": r.get("metric"), "type": r.get("type", "unicast"),
+                  "scope": r.get("scope"), "prefsrc": r.get("prefsrc"), "flags": r.get("flags", [])}
+                 for fam, name in ((4, "routes4"), (6, "routes6")) for r in (need(name) or [])]
+        seen = set()
+        items = [x for x in items if not ((k := (x["family"], str(x["table"]), x["dst"], x["gateway"], x["dev"], x["metric"])) in seen or seen.add(k))]
         rules = [{"family": fam, "priority": r.get("priority"),
                   "selector": {k: r[k] for k in ("src", "fwmark", "fwmask", "iif", "oif") if k in r},
                   "action": r.get("action", "lookup"), "table": r.get("table")}

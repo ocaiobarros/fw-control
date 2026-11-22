@@ -32,6 +32,8 @@ const ROUTES = [
   '/', '/rede', '/rede/interfaces', '/rede/links', '/rede/internas', '/rede/vlans', '/rede/zonas', '/rede/routing', '/rede/policy-routing',
   '/rede/avancado', '/firewall', '/objetos', '/nat', '/protecao', '/qos', '/vpn', '/sessoes', '/inteligencia', '/geo', '/asn',
   '/incidentes', '/forense', '/conformidade', '/logs', '/historico', '/aprovacoes', '/usuarios', '/auditoria', '/sistema',
+  '/firewall/nat', '/firewall/mangle', '/firewall/raw', '/firewall/services', '/firewall/address-lists', '/firewall/connections', '/firewall/explicar',
+  '/vpn/clients', '/vpn/sessions', '/vpn/certificates', '/vpn/ca', '/vpn/revocation', '/vpn/server',
 ];
 
 test.skip(!USER || !PASS || !SECRET, 'credenciais de qualificação ausentes');

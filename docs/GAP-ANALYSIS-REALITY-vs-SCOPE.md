@@ -51,10 +51,10 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 | P0-09 | Testes do drift (7 cenários) (16) | – | – | – | – | – | N | – | NOT_IMPLEMENTED | nenhum | escrever |
 | P0-10 | DATA_PLANE_HEALTH ≠ MANAGEABILITY (17-20) | Y | Y | Y | – | Y | Y | Y | PASS | /system/health.dimensions; MULTIPLE_MANAGERS/drift/opaque → MANAGEABILITY ATTENTION; data plane só ATTENTION por enp1s0 sem carrier; test_health.py (5) | – |
 | P0-11 | Health UI em 4 dimensões (21) | Y | Y | Y | Y | Y | Y | Y | PASS | HealthStrip (Data/Mgmt/Obs/Ctrl) com popover de checagens; derive.test.ts; screenshot dashboard | – |
-| P0-12 | Rotas agrupadas por tabela, main primeiro (22) | N | Y | Y | Y | BLK | N | Y | NOT_IMPLEMENTED | tabela plana (RoutingPage.tsx:9-57) | agrupar |
-| P0-13 | Table 52 Tailscale recolhível (23) | N | P | Y | Y | BLK | N | N | NOT_IMPLEMENTED | — | grupo recolhível |
-| P0-14 | Filtros table/family/proto/iface/type/source (24) | P | Y | Y | Y | BLK | N | N | PARTIAL | só família (RoutingPage.tsx:21) | completar |
-| P0-15 | Detalhe: prefix/gw/dev/src/metric/proto/table/scope/type (25) | P | P | Y | Y | BLK | N | N | PARTIAL | API sem scope/prefsrc (routes_data.py:150-160) | ampliar |
+| P0-12 | Rotas agrupadas por tabela, main primeiro (22) | Y | Y | Y | Y | Y | Y | Y | PASS | RoutingPage: grupos main→52→local; família pelo endereço (test_route_family_from_address); 0.1.10 instalada; browser 20261121-v0.1.10 (42 rotas, 0 console/HTTP) | – |
+| P0-13 | Table 52 Tailscale recolhível (23) | Y | Y | Y | Y | Y | N | Y | PARTIAL | "Tailscale — table 52 · 26 rotas" recolhida por padrão (screenshot); falta teste automatizado de UI | teste de UI |
+| P0-14 | Filtros table/family/proto/iface/type/source (24) | Y | Y | Y | Y | Y | N | Y | PARTIAL | tabs IPv4/IPv6 + selects tabela/protocolo/interface/tipo + busca (prefixo/gw/src); falta teste de UI | teste de UI |
+| P0-15 | Detalhe: prefix/gw/dev/src/metric/proto/table/scope/type (25) | Y | Y | Y | Y | Y | Y | Y | PASS | API com scope/prefsrc/flags; drawer de rota; 0.1.10 instalada; browser 20261121-v0.1.10 (42 rotas, 0 console/HTTP) | – |
 
 ### A — Incidentes / Forense
 
@@ -94,14 +94,14 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 
 | ID | FEATURE | STATUS | EVIDENCE | NEXT_ACTION |
 |---|---|---|---|---|
-| P1-01 | Páginas operacionais abrem no OBSERVADO (40) | PARTIAL | OK: Interfaces, NAT, Sessões, VPN. Abrem em candidato/wizard: Firewall (FirewallPage.tsx:16), Zonas (ZonesPage.tsx:10), Links (WanLinksPage.tsx:31), Redes Internas, Objetos, QoS (wizard) | inverter default |
+| P1-01 | Páginas operacionais abrem no OBSERVADO (40) | PARTIAL | Firewall (/firewall/rules), Routing, Interfaces, VPN, NAT, Sessões abrem no observado; Zonas/Links/Redes Internas/Objetos/QoS ainda abrem no candidato | inverter as 5 restantes |
 | P1-02 | Header OBSERVADO/CANDIDATO/DIFF + OBSERVE ONLY (41) | PARTIAL | sem DIFF (PageHeader.tsx:14-18) | adicionar |
-| P1-03 | Firewall agrupado table/family/chain/hook (42) | PARTIAL | ObservedRuleset.tsx:22-31 | default observado |
-| P1-04 | Visão humana Source/Dest/Service/Action/Counters/Chain/Origin (43) | NOT_IMPLEMENTED | raw em `<code>` (ObservedRuleset.tsx:39) | converter |
-| P1-05 | Políticas default INPUT/FORWARD/OUTPUT (44) | NOT_IMPLEMENTED | só por chain | resumo |
+| P1-03 | Firewall agrupado table/family/chain/hook (42) | PASS | rules_view + RulesExplorer (grupos por chain em ordem de avaliação); test_rules_view.py; 0.1.10 instalada; browser 20261121-v0.1.10 (42 rotas, 0 console/HTTP) | – |
+| P1-04 | Visão humana Source/Dest/Service/Action/Counters/Chain/Origin (43) | PASS | colunas Ação/Proto/Origem/Sport/Destino/Dport/In/Out/Estado/Pacotes/Bytes + frase humana no drawer | – |
+| P1-05 | Políticas default INPUT/FORWARD/OUTPUT (44) | PASS | PolicyStrip com semântica netfilter (drop em qualquer base chain = final; sem chain = accept implícito); test_default_policies_netfilter_semantics | – |
 | P1-06 | Origem por regra com evidência (incl. UFW) (45) | PARTIAL | por tabela (importer.py:16-23) | por regra |
-| P1-07 | OPAQUE_UNMANAGED com raw só em Avançado (46) | PARTIAL | raw sempre visível | ocultar |
-| P1-08 | Counters só quando disponíveis (47) | PARTIAL | só pacotes | packets+bytes ou N/A |
+| P1-07 | OPAQUE_UNMANAGED com raw só em Avançado (46) | PASS | badge OPQ + motivos; raw só no colapsável Avançado do drawer; test_opaque_rules_keep_raw_and_reason | – |
+| P1-08 | Counters só quando disponíveis (47) | PASS | packets/bytes do counter nft ou N/A; test_counters_never_invented | – |
 | P1-09 | Zonas inferidas + badge INFERRED (48-49) | NOT_IMPLEMENTED | sem inferência no backend | implementar |
 | P1-10 | Links de Internet observados (50) | NOT_IMPLEMENTED | sem view observada | endpoint + view |
 | P1-11 | enp1s0 DOWN explicado (51) | NOT_IMPLEMENTED | sem campo carrier (observed.py:59-84) | carrier/admin |
@@ -109,8 +109,8 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 | P1-13 | Redes internas observadas (53) | NOT_IMPLEMENTED | só candidato | endpoint + view |
 | P1-14 | Quem serve DHCP/DNS (54) | NOT_IMPLEMENTED | texto estático (LanNetworksPage.tsx:62) | detectar |
 | P1-15 | Interceptação DNS :53 (55) | NOT_IMPLEMENTED | não detectado | detectar no ruleset |
-| P1-16 | Objetos observados (sets/ipsets) (56) | NOT_IMPLEMENTED | parse existe (importer.py:78,181), UI não mostra | view |
-| P1-17 | Empty state de objetos (57) | NOT_IMPLEMENTED | genérico (CollectionPanel.tsx:76) | texto |
+| P1-16 | Objetos observados (sets/ipsets) (56) | PARTIAL | /firewall/address-lists lista sets nft (0 no host); ipset não coletado | coletar ipset (op read-only) |
+| P1-17 | Empty state de objetos (57) | PASS | "Nenhuma address list (set nftables) foi identificada no ruleset atual" + motivo + próximo passo; browser | – |
 | P1-18 | Proteção com métricas reais (58) | NOT_IMPLEMENTED | página estática (ProtectionPage.tsx) | endpoint |
 | P1-19 | Sem UNDER_ATTACK falso (59) | NOT_IMPLEMENTED | badge UNDER_ATTACK estático (ProtectionPage.tsx:8) | "Threat classification not enabled" |
 | P1-20 | QoS observado (qdisc/class/filter) (60) | NOT_IMPLEMENTED | qdisc coletado, não exposto; class/filter não coletados | endpoint + view |
@@ -200,3 +200,6 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 - Fingerprints: PRE-015-20261121T212253 → POST-015-20261121T212355: **NO UNAUTHORIZED CHANGE** (apt de libs do Chromium e dpkg do produto não alteram rede/módulos/listeners).
 - Backend 86 · Frontend 35 · Playwright (instalado) 29/29 rotas, 0 erros.
 - Contagem recalculada a partir das linhas: **13 / 80 PASS** · PARTIAL 23 · NOT_IMPLEMENTED 42 · BLOCKED_EXTERNAL 2.
+
+## Atualização — Firewall/VPN/Routing/Interfaces (0.1.10)
+- **22 / 80 PASS** · PARTIAL 20 · NOT_IMPLEMENTED 36 · BLOCKED_EXTERNAL 2. Fingerprint por release: NO UNAUTHORIZED CHANGE.

@@ -57,3 +57,31 @@ def test_human_fields_and_interfaces():
     dnat = [r for r in v["rules"] if r["action"] in ("DNAT", "REDIRECT", "MASQUERADE", "SNAT")]
     assert dnat and all(r["kind"] == "nat" for r in dnat)
     assert any(r["dport"] for r in v["rules"])
+
+
+def test_route_family_from_address(tmp_path, monkeypatch):
+    """P0-12/14: rota IPv6 listada junto das IPv4 (ex.: default via fe80:: proto ra) deve ser família 6."""
+    import json as _j
+    import pyotp
+    from fastapi.testclient import TestClient
+    from fwcontrol import timeutil
+    obs = tmp_path / "observed"
+    obs.mkdir()
+    w = lambda n, d: (obs / f"{n}.json").write_text(_j.dumps({"collected_at": timeutil.iso(), "data": d}))
+    w("routes4", [{"dst": "default", "gateway": "192.0.2.1", "dev": "enp3s0"}, {"dst": "default", "gateway": "fe80::1", "dev": "enp3s0", "protocol": "ra"}])
+    w("routes6", [{"dst": "default", "gateway": "fe80::1", "dev": "enp3s0", "protocol": "ra"}])
+    w("rules4", [])
+    w("rules6", [])
+    from fwcontrol.settings import Settings
+    from fwcontrol.api.app import create_app
+    monkeypatch.setenv("FWC_STATE_DIR", str(tmp_path / "state"))
+    app = create_app(Settings(state_dir=str(tmp_path / "state"), observed_dir=str(obs)))
+    pw = app.state.fwc.identity.bootstrap_admin()
+    c = TestClient(app, base_url="https://testserver")
+    h = lambda: {"X-CSRF-Token": c.cookies.get("fwc_csrf")}
+    c.post("/api/v1/auth/login", json={"username": "admin", "password": pw})
+    c.post("/api/v1/auth/password", json={"current_password": pw, "new_password": "Correct-Horse-Battery-77"}, headers=h())
+    sec = c.post("/api/v1/auth/mfa/enroll", headers=h()).json()["secret"]
+    c.post("/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(sec).now()}, headers=h())
+    items = c.get("/api/v1/observed/routes").json()["items"]
+    assert [(i["family"], i["gateway"]) for i in items] == [(4, "192.0.2.1"), (6, "fe80::1")]   # v6 classificada e deduplicada
