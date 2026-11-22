@@ -21,7 +21,7 @@ export default function HistoryPage() {
       <PageHeader title="Histórico de configuração" source="CANDIDATE" subtitle="Cada versão guarda autor, data, comentário, validação e resultado. Reverter cria um NOVO candidato." />
       <QueryView q={list} what="listar versões">
         {() => (
-          <DataTable rows={items} rowKey={(v) => v.id} columns={[
+          <DataTable rows={items} rowKey={(v) => v.id} empty={<span className="block max-w-3xl text-left">Nenhuma versão de configuração candidata foi criada ainda. Em OBSERVE_ONLY, versões existem só como candidatos (nada é aplicado ao firewall). Crie um candidato em Firewall → Candidato para começar o histórico.</span>} columns={[
             { key: 'n', header: 'Nome', render: (v) => <strong>{v.name}</strong> },
             { key: 's', header: 'Estado', render: (v) => <StatusBadge status={v.state} /> },
             { key: 'r', header: 'Rev.', render: (v) => v.revision },

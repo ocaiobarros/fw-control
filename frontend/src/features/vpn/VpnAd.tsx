@@ -1,5 +1,5 @@
 /*
- * VPN com login do Active Directory (instância infra-ad): conectados, desconectar, histórico (logins/recusas/sessões),
+ * VPN com login do Active Directory: conectados, desconectar, histórico (logins/recusas/sessões),
  * usuários liberados (GG_VPN_Usuarios), perfil único, política de login duplicado e relatório CSV por usuário/período.
  */
 import * as Dialog from '@radix-ui/react-dialog';
@@ -25,24 +25,24 @@ export function VpnAdPanel() {
   const [kill, setKill] = useState<VpnAdConnected | null>(null);
   const v = q.data;
   if (q.isLoading) return <div className="space-y-2">{[0, 1, 2].map((i) => <Shimmer key={i} className="h-16" />)}</div>;
-  if (q.error) return <ErrorState error={q.error} what="ler a VPN com login AD" onRetry={() => void q.refetch()} />;
+  if (q.error) return <ErrorState error={q.error} what="ler a VPN com login do Active Directory" onRetry={() => void q.refetch()} />;
   if (!v) return null;
   const up = v.unit_state === 'active';
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] bg-[var(--border-subtle)] shadow-[inset_0_0_0_1px_var(--border-subtle)] md:grid-cols-5">
-        {([['Instância', 'infra-ad', undefined], ['Serviço', (v.unit_state ?? 'UNKNOWN').toUpperCase(), up ? 'allow' : 'drop'], ['Transporte', v.server ? `${v.server.proto?.toUpperCase()}/${v.server.port} · ${v.server.dev}` : 'N/A', undefined],
+        {([['VPN', 'Login com Active Directory', undefined], ['Serviço', (v.unit_state ?? 'UNKNOWN').toUpperCase(), up ? 'allow' : 'drop'], ['Transporte', v.server ? `${v.server.proto?.toUpperCase()}/${v.server.port} · ${v.server.dev}` : 'N/A', undefined],
           ['Rede', v.server?.network ?? 'N/A', undefined], ['Conectados', v.connected ? String(v.connected.length) : 'N/A', 'inspect']] as [string, string, Sem | undefined][]).map(([k, val, sem]) => (
           <div key={k} className="bg-surface-1 p-3"><div className="text-[11px] uppercase tracking-[0.07em] text-fg-tertiary">{k}</div>
             <div className="mt-1 font-mono text-[15px] font-semibold text-fg-strong" style={sem ? { color: `var(--${sem})` } : undefined}>{val}</div></div>
         ))}
       </div>
 
-      <Panel title="Conectados agora" icon={Wifi} right={<span className="font-mono text-[11px] text-fg-tertiary">login do AD = nome da conexão</span>}>
+      <Panel title="Conectados agora" icon={Wifi} right={<span className="font-mono text-[11px] text-fg-tertiary">usuário do Active Directory = nome da conexão</span>}>
         {!v.connected ? <p className="m-0 text-[12px] text-fg-tertiary">Status da instância ainda não observado.</p> : v.connected.length === 0 ? (
-          <p className="m-0 text-[12px] text-fg-secondary">Ninguém conectado na VPN com login AD agora.</p>
+          <p className="m-0 text-[12px] text-fg-secondary">Ninguém conectado na VPN com login do Active Directory agora.</p>
         ) : (
-          <Grid cols="minmax(150px,1fr) minmax(150px,1.2fr) 150px 120px 150px 90px 90px 120px" head={['Usuário AD', 'Nome', 'IP público', 'IP da VPN', 'Desde', 'RX', 'TX', '']}>
+          <Grid cols="minmax(150px,1fr) minmax(150px,1.2fr) 150px 120px 150px 90px 90px 120px" head={['Usuário', 'Nome', 'IP público', 'IP da VPN', 'Desde', 'RX', 'TX', '']}>
             <AnimatePresence initial={false}>
               {v.connected.map((c) => (
                 <motion.div key={c.user + c.real_address} layout initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 20 }}
@@ -63,7 +63,7 @@ export function VpnAdPanel() {
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Panel title="Histórico (logins, recusas e sessões)" icon={ShieldCheck}
           right={<div className="flex items-center gap-2">
-            <input value={user} onChange={(e) => setUser(e.target.value.toLowerCase())} placeholder="usuário AD" aria-label="Filtrar usuário" className="h-7 w-36 rounded-md bg-surface-2 px-2 font-mono text-[11.5px] shadow-[inset_0_0_0_1px_var(--border-subtle)] outline-none" />
+            <input value={user} onChange={(e) => setUser(e.target.value.toLowerCase())} placeholder="usuário" aria-label="Filtrar usuário" className="h-7 w-36 rounded-md bg-surface-2 px-2 font-mono text-[11.5px] shadow-[inset_0_0_0_1px_var(--border-subtle)] outline-none" />
             <select aria-label="Período" value={hours} onChange={(e) => setHours(Number(e.target.value))} className="h-7 rounded-md bg-surface-2 px-1.5 font-mono text-[11px] shadow-[inset_0_0_0_1px_var(--border-subtle)]">
               {[[24, '24 h'], [72, '3 dias'], [168, '7 dias'], [720, '30 dias']].map(([v2, l]) => <option key={v2} value={v2}>{l}</option>)}
             </select>
@@ -108,14 +108,14 @@ export function VpnAdPanel() {
 
       <div className="grid gap-3 lg:grid-cols-3">
         <Panel title="Perfil único" icon={Download}>
-          <p className="m-0 text-[12px] text-fg-secondary">O mesmo arquivo para todos: o usuário entra com o login e a senha do AD. Sem certificado pessoal.</p>
+          <p className="m-0 text-[12px] text-fg-secondary">O mesmo arquivo para todos: o usuário entra com o login e a senha do Active Directory. Sem certificado pessoal.</p>
           <p className="m-0 mt-1 rounded p-2 text-[11.5px] text-alert" style={{ background: 'var(--alert-bg)' }}>Contém a chave tls-crypt da VPN: trate como credencial e distribua só por canal interno.</p>
           {v.profile_available ? <a href={`${API_BASE}/vpn/ad/profile`} className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-[12.5px] font-medium text-[var(--fg-on-accent)]"><Download className="size-3.5" />InfraMais-VPN-AD.ovpn</a>
             : <p className="m-0 mt-2 text-[12px] text-fg-tertiary">Perfil ainda não publicado.</p>}
         </Panel>
         <Panel title="Login duplicado" icon={Info}>
           <p className="m-0 font-mono text-[12.5px] text-fg-strong">{v.duplicate_login_policy ?? 'N/A'}</p>
-          <p className="m-0 mt-1 text-[12px] text-fg-secondary">Padrão escolhido: a sessão nova derruba a anterior (sem <code>duplicate-cn</code>). Mudar exige editar a instância e reiniciar só a infra-ad, com aprovação.</p>
+          <p className="m-0 mt-1 text-[12px] text-fg-secondary">Padrão escolhido: a sessão nova derruba a anterior (sem <code>duplicate-cn</code>). Mudar exige reiniciar só esta VPN (a VPN por certificado não é afetada), com aprovação.</p>
         </Panel>
         <Panel title="Segundo fator (TOTP)" icon={ShieldCheck}>
           <SemBadge sem="candidate">fase 2</SemBadge>
@@ -139,7 +139,7 @@ function DisconnectDialog({ c, onClose }: { c: VpnAdConnected | null; onClose: (
           {c && (
             <div className="space-y-3 text-[12.5px]">
               <Dialog.Title className="m-0 flex items-center gap-2 text-[15px] font-semibold text-fg-strong"><LogOut className="size-4 text-drop" /> Desconectar {c.user}</Dialog.Title>
-              <p className="m-0 text-fg-secondary">Envia <code>kill {c.user}</code> para a gerência da <b>infra-ad</b> (127.0.0.1:7506). A VPN antiga (infra) não é afetada. Se a conta continuar liberada no AD, o usuário pode reconectar — para cortar de vez, desative a conta ou tire do grupo.</p>
+              <p className="m-0 text-fg-secondary">Encerra a sessão deste usuário na VPN com Active Directory. A VPN por certificado não é afetada. Se a conta continuar liberada no AD, o usuário pode reconectar — para cortar de vez, desative a conta ou tire do grupo.</p>
               <label className="block"><span className="mb-1 block text-[11.5px] text-fg-tertiary">Motivo (obrigatório, vai para a auditoria)</span>
                 <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} className="h-8 w-full rounded-md bg-surface-2 px-2 shadow-[inset_0_0_0_1px_var(--border-subtle)] outline-none" /></label>
               {m.error && <ErrorState error={m.error} what="desconectar" />}

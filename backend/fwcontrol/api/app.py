@@ -293,7 +293,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.get("/api/v1/system/info")
     def info(ctx: Ctx = Depends(ready)):
         return {"product": "FIREWALL CONTROL", "version": __version__, "mode": gate.PRODUCT_MODE, "gate": gate.GATE_STATE,
-                "gates": gate.GATES, "networking_gates": gate.NETWORK_GATES, "site_id": s.site_id, "node_id": s.node_id,
+                "gates": gate.GATES, "networking_gates": gate.NETWORK_GATES, "gate_catalog": gate.gate_catalog(), "site_id": s.site_id, "node_id": s.node_id,
                 "hostname": os.uname().nodename, "licensing": "NONE (produto local, sem licenciamento)"}
 
     from .routes_data import register as reg_data

@@ -21,6 +21,7 @@ export interface SystemInfo {
   product: string; version: string; mode: string; gate: string;
   gates: Record<string, boolean>; networking_gates: Record<string, boolean>;
   site_id: string; node_id: string; hostname: string; licensing: string;
+  gate_catalog?: { name: string; group: string; phase: 'CURRENT' | 'FUTURE'; authorized: boolean; state: 'AUTHORIZED' | 'NOT_AUTHORIZED' | 'FUTURE'; note?: string }[];
 }
 export type HealthState = 'OPERATIONAL' | 'ATTENTION' | 'DEGRADED' | 'CRITICAL' | 'UNKNOWN';
 export interface HealthCheck { name: string; ok: boolean | null; detail?: string | null; critical?: boolean; advisory?: boolean; informational?: boolean }
@@ -104,7 +105,7 @@ export interface GeoRow { country: string; sessions: number; bytes: number | nul
 export interface TopologyNodeT { id: string; type: string; label: string; data: Record<string, unknown> }
 export interface TopologyEdgeT { id: string; source: string; target: string; data: { bps: number | null; pps: number | null; drops: number | null; health: string; sessions?: number | null } }
 export interface Topology { source: Source; nodes: TopologyNodeT[]; edges: TopologyEdgeT[] }
-export type ComplianceState = 'PASS_OBSERVED' | 'POTENTIAL_DEVIATION' | 'UNKNOWN' | 'NOT_APPLICABLE' | 'NOT_OBSERVED';
+export type ComplianceState = 'PASS_OBSERVED' | 'PASS_BEHAVIORAL' | 'POTENTIAL_DEVIATION' | 'UNKNOWN' | 'NOT_APPLICABLE' | 'NOT_OBSERVED';
 export interface ComplianceObs {
   id: string; family: string; standard: string; section: string; requirement: string; state: ComplianceState;
   observed: string; evidence: Record<string, unknown>; impact: string; classification: string; lab_test: string | null; production_change: 'NONE';
@@ -326,3 +327,12 @@ export interface VpnAdView {
 }
 export interface VpnAdEvent { ts_us: number; type: 'CONNECT' | 'DISCONNECT' | 'AUTH_OK' | 'AUTH_FAIL'; user: string | null; real_ip: string | null; vpn_ip?: string | null; reason?: string; reason_text?: string; ad_code?: string | null; rx?: number | null; tx?: number | null; duration_s?: number | null }
 export interface VpnAdSession { user: string; real_ip: string | null; vpn_ip: string | null; start_us: number | null; end_us: number | null; rx: number | null; tx: number | null; duration_s: number | null; open?: boolean }
+
+/* ------------------------------------------------------------------ proteção / QoS */
+export interface ProtectionView {
+  collected_at: string | null; conntrack: { count: number; max: number; pct: number } | null; conntrack_counters: Record<string, number | null>; counters_note: string;
+  interfaces: { interface: string; rx_errors: number | null; tx_errors: number | null; rx_dropped: number | null; tx_dropped: number | null; rx_crc: number | null; rx_missed: number | null }[];
+  drop_rules: { id: string; table: string; chain: string; order: number; action: string; src: string[]; iif: string[]; dport: string[]; ct_state: string[]; packets: number | null; bytes: number | null; comment: string | null }[];
+  fail2ban_bans: { jail: string; ip: string }[]; fail2ban_note: string | null; threat_classification: 'NOT_ENABLED' | string; threat_note: string;
+}
+export interface QosView { collected_at: string | null; interfaces: { interface: string; shaping: boolean; default_only: boolean; qdiscs: { kind: string; handle: string; parent?: string; root?: boolean; options: Record<string, unknown>; bytes: number | null; packets: number | null; drops: number | null; overlimits: number | null; requeues: number | null; backlog: number | null; qlen: number | null }[] }[]; classes: string; filters: string; note: string }

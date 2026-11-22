@@ -1,4 +1,4 @@
-# VPN com login do Active Directory — instância `infra-ad`
+# VPN com login do Active Directory
 
 Aplicada em 2026-11-21 22:52–22:53 (-04) com aprovação do owner. A VPN antiga `openvpn-server@infra` (UDP 1194) **não foi alterada nem reiniciada**
 (PID 1032 desde 23/10, 3 clientes antes e depois).

@@ -18,7 +18,7 @@ import { ago, bytes, when } from '../../lib/format';
 import { cn, semOf, SemBadge, Shimmer, StatusDot, Tip, type Sem } from '../../ui/primitives';
 
 const TABS = [
-  { id: 'overview', label: 'Overview' }, { id: 'ad', label: 'Login AD (infra-ad)' }, { id: 'clients', label: 'Clientes' }, { id: 'sessions', label: 'Sessões' },
+  { id: 'overview', label: 'Overview' }, { id: 'ad', label: 'Login com Active Directory' }, { id: 'clients', label: 'Clientes' }, { id: 'sessions', label: 'Sessões' },
   { id: 'certificates', label: 'Certificados' }, { id: 'ca', label: 'CA' }, { id: 'revocation', label: 'Revogação' },
   { id: 'server', label: 'Servidor' }, { id: 'logs', label: 'Logs' },
 ] as const;

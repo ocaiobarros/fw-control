@@ -79,9 +79,9 @@ def register(app, st, perm, reauth):
             r = vpn_ad.disconnect(u)
         except OSError as e:
             st.audit.write(ctx.username, "vpn.ad.disconnect", "FAILURE", target=u, reason=body.reason, source_ip=ctx.ip, session=ctx.session_id)
-            raise Problem(503, "MGMT_UNAVAILABLE", "Gerência da infra-ad indisponível", str(e)[:120])
+            raise Problem(503, "MGMT_UNAVAILABLE", "Gerência da VPN com Active Directory indisponível", str(e)[:120])
         st.audit.write(ctx.username, "vpn.ad.disconnect", "SUCCESS" if r["ok"] else "FAILURE", target=u, reason=body.reason,
                        source_ip=ctx.ip, session=ctx.session_id)
         if not r["ok"]:
-            raise Problem(404, "NOT_CONNECTED", "Usuário não está conectado na infra-ad", r["response"])
+            raise Problem(404, "NOT_CONNECTED", "Usuário não está conectado na VPN com Active Directory", r["response"])
         return {"disconnected": u, "response": r["response"]}

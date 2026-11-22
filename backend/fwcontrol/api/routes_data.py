@@ -268,6 +268,61 @@ def register(app, st, ready, perm):
         data = net_build(ifs, routes, rules, o.data("listeners_udp"), o.data("services") or {}, lw, lw.get("cron_refs"))
         return {"source": "OBSERVED", "collected_at": o.collected_at("routes4"), **data}
 
+    @app.get("/api/v1/observed/protection")
+    def protection(ctx: Ctx = Depends(perm("security.read"))):
+        """Só métricas reais: conntrack, contadores do conntrack (acumulados desde o boot), erros/drops por interface,
+        regras de bloqueio com contador e banimentos do fail2ban presentes no ruleset. Sem 'under attack' inventado."""
+        sysctl = o.data("sysctl") or {}
+        cts = o.data("conntrack_stats") or {}
+        try:
+            ct = {"count": int(cts["count"]), "max": int(sysctl["net.netfilter.nf_conntrack_max"])}
+            ct["pct"] = round(100 * ct["count"] / ct["max"], 2)
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            ct = None
+        counters = {k: cts.get(k) for k in ("invalid", "drop", "early_drop", "insert_failed", "error", "search_restart")}
+        ifs = []
+        for l in o.data("links") or []:
+            st64 = l.get("stats64") or {}
+            rx, tx = st64.get("rx") or {}, st64.get("tx") or {}
+            if l.get("ifname") == "lo":
+                continue
+            ifs.append({"interface": l.get("ifname"), "rx_errors": rx.get("errors"), "tx_errors": tx.get("errors"), "rx_dropped": rx.get("dropped"),
+                        "tx_dropped": tx.get("dropped"), "rx_crc": rx.get("crc_errors"), "rx_missed": rx.get("missed_errors")})
+        rs = o.ruleset()
+        drop_rules, bans = [], []
+        if rs:
+            from ..rules_view import build as fw_build
+            view = fw_build(rs)
+            drop_rules = sorted([{k: r[k] for k in ("id", "table", "chain", "order", "action", "src", "iif", "dport", "ct_state", "packets", "bytes", "comment")}
+                                 for r in view["rules"] if r["action"] in ("DROP", "REJECT") and r["counter_present"]],
+                                key=lambda r: -(r["packets"] or 0))[:15]
+            for t in rs.tables:
+                for c in t.chains.values():
+                    if c.name.startswith("f2b-"):
+                        for r in c.rules:
+                            src = [str(x.value) for x in r.conds if x.field in ("saddr4", "saddr6")]
+                            if src and r.verdict in ("drop", "reject") or (src and any("REJECT" in str(st) for st in r.statements)):
+                                bans.append({"jail": c.name[4:], "ip": src[0]})
+        return {"source": "OBSERVED", "collected_at": o.collected_at("conntrack_stats"), "conntrack": ct, "conntrack_counters": counters,
+                "counters_note": "acumulados desde o boot (conntrack -S); não são taxa", "interfaces": ifs, "drop_rules": drop_rules,
+                "fail2ban_bans": bans,
+                "fail2ban_note": None if bans else "Nenhuma chain f2b-* no ruleset: nenhum banimento ativo (o fail2ban cria a chain no primeiro banimento).",
+                "threat_classification": "NOT_ENABLED",
+                "threat_note": "Classificação de ameaça/ataque não habilitada: nenhum estado 'sob ataque' é inferido."}
+
+    @app.get("/api/v1/observed/qos")
+    def qos(ctx: Ctx = Depends(perm("network.read"))):
+        """tc qdisc observado por interface (com estatísticas). class/filter exigem listagem por interface: NOT_OBSERVED."""
+        by: dict = {}
+        for q in o.data("tc") or []:
+            by.setdefault(q.get("dev"), []).append({k: q.get(k) for k in ("kind", "handle", "parent", "root", "options", "bytes", "packets", "drops",
+                                                                          "overlimits", "requeues", "backlog", "qlen")})
+        ifaces = [{"interface": d, "qdiscs": qs, "shaping": any(x["kind"] in ("htb", "hfsc", "cake", "tbf", "cbq") for x in qs),
+                   "default_only": all(x["kind"] in ("noqueue", "fq_codel", "pfifo_fast", "mq", "fq") for x in qs)} for d, qs in sorted(by.items()) if d != "lo"]
+        return {"source": "OBSERVED", "collected_at": o.collected_at("tc"), "interfaces": ifaces,
+                "classes": "NOT_OBSERVED", "filters": "NOT_OBSERVED",
+                "note": "tc class/filter exigem listagem por interface e ainda não são coletados; nada é inventado."}
+
     @app.get("/api/v1/observed/ownership")
     def ownership(ctx: Ctx = Depends(perm("policy.read"))):
         rs = o.ruleset()

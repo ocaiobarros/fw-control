@@ -1,6 +1,7 @@
 """READ-ONLY standards compliance engine (production observations).
 
-States: PASS_OBSERVED | POTENTIAL_DEVIATION | UNKNOWN | NOT_APPLICABLE | NOT_OBSERVED.
+States: PASS_OBSERVED (estado/config observado) | PASS_BEHAVIORAL (provado por teste real em LAB) | POTENTIAL_DEVIATION |
+UNKNOWN | NOT_APPLICABLE | NOT_OBSERVED. Nenhum PASS sem evidência; comportamento não testado nunca vira PASS.
 Every observation carries production_change="NONE". Findings never generate rules (no auto-remediation).
 Behavioural checks are PROVEN by evaluating synthetic packets against the observed ruleset (prodpath.explain)."""
 from __future__ import annotations
@@ -109,7 +110,7 @@ def observations(repo: ObservedRepo) -> List[dict]:
                         "LEGACY CONFIGURATION / SECURITY HYGIENE" if acc else "", "LAB-FW-INVALID"))
         r = ex("172.16.0.50", "1.1.1.1", "TCP", lan, dport=853)
         out.append(_obs("C-FW-03", "Firewall", "RFC 2979 / RFC 7858", "2979 §3", "Bloqueios que afetam protocolos legítimos devem ser intencionais e documentados",
-                        "PASS_OBSERVED" if not r["final"].startswith("ACCEPT") else "PASS_OBSERVED",
+                        rule_fw03(r["final"]),
                         f"DoT (TCP/853) LAN→WAN: {r['final']} — bloqueio intencional (DNS obrigatório pelo unbound)",
                         {"explain_final": r["final"]}, "Clientes com DoT forçado caem para o DNS local ou falham", "POLICY (intencional)"))
 
@@ -159,12 +160,10 @@ def observations(repo: ObservedRepo) -> List[dict]:
         tcpe = int(sysctl.get("net.netfilter.nf_conntrack_tcp_timeout_established", "0"))
     except ValueError:
         udp = udps = tcpe = 0
+    st_udp, det_udp, imp_udp = rule_nat_udp(udp, udps)
     out.append(_obs("C-NAT-UDP-01", "NAT", "RFC 4787 / BCP 127", "REQ-5", "Timer de mapeamento UDP ≥ 2 min (exceções permitidas)",
-                    "PASS_OBSERVED" if udps >= 120 else "POTENTIAL_DEVIATION",
-                    f"udp_timeout={udp}s (não respondido), udp_timeout_stream={udps}s (bidirecional)",
-                    {"udp_timeout": udp, "udp_timeout_stream": udps},
-                    "Fluxos UDP unidirecionais expiram em 30 s (padrão Linux); keepalives de VPN/VoIP costumam cobrir" if udp < 120 else "",
-                    "INTEROPERABILITY RISK (baixo; padrão do kernel)" if udp < 120 else "", "LAB-NAT-UDP"))
+                    st_udp, det_udp, {"udp_timeout": udp, "udp_timeout_stream": udps, "requirement_s": 120}, imp_udp,
+                    "INTEROPERABILITY RISK (baixo; padrão do kernel)" if st_udp == "POTENTIAL_DEVIATION" else "", "LAB-NAT-UDP"))
     out.append(_obs("C-NAT-TCP-01", "NAT", "RFC 5382 / BCP 142", "REQ-5", "Timeout de sessão TCP estabelecida ≥ 2 h 4 min",
                     "PASS_OBSERVED" if tcpe >= 7440 else "POTENTIAL_DEVIATION", f"tcp_timeout_established={tcpe}s",
                     {"tcp_timeout_established": tcpe}, "", "", "LAB-NAT-TCP"))
@@ -172,12 +171,14 @@ def observations(repo: ObservedRepo) -> List[dict]:
     out.append(_obs("C-NAT-HAIRPIN", "NAT", "RFC 4787 / BCP 127", "REQ-9", "Hairpinning suportado para DNAT publicados",
                     "PASS_OBSERVED" if hp else "UNKNOWN", "regra 'ct status dnat masquerade' presente (UniFi 8080)" if hp else "sem hairpin explícito"))
     out.append(_obs("C-NAT-ICMP", "NAT", "RFC 5508 / BCP 148", "REQ-3..REQ-4", "Erros ICMP traduzidos para sessões NAT",
-                    "PASS_OBSERVED", "tratado pelo conntrack/NAT do kernel (RELATED + tradução de payload ICMP); prova comportamental: LAB-NAT-ICMP (pendente HS-1)"))
+                    "UNKNOWN", "esperado do conntrack/NAT do kernel (RELATED + tradução de payload ICMP), mas sem prova: PASS_BEHAVIORAL exige LAB-NAT-ICMP (pendente HS-1)"))
 
     # ---------------- QoS / ECN / Logging / Routing / VPN
     has_dscp = any("dscp" in r.source_syntax or "ecn" in r.source_syntax for t in rs.tables for c in t.chains.values() for r in c.rules)
+    ecn_q = [q.get("dev") for q in (repo.data("tc", []) or []) if q.get("kind") == "fq_codel" and (q.get("options") or {}).get("ecn")]
     out.append(_obs("C-QOS-ECN", "QoS", "RFC 3168 / RFC 8311", "3168 §6.1", "ECN não é zerado/alterado sem política",
-                    "PASS_OBSERVED" if not has_dscp else "UNKNOWN", "nenhuma regra mexe em DSCP/ECN; qdisc fq_codel com ECN"))
+                    "PASS_OBSERVED" if not has_dscp else "UNKNOWN",
+                    "nenhuma regra mexe em DSCP/ECN" + (f"; fq_codel com ECN em {', '.join(sorted(set(ecn_q)))}" if ecn_q else "; nenhuma qdisc com ECN observada")))
     out.append(_obs("C-QOS-DS", "QoS", "RFC 2474 / RFC 2475", "2474 §3", "DSCP não reescrito sem política", "PASS_OBSERVED" if not has_dscp else "UNKNOWN",
                     "sem reescrita de DS field"))
     unl = [r for t in rs.tables for c in t.chains.values() for r in c.rules
@@ -191,7 +192,39 @@ def observations(repo: ObservedRepo) -> List[dict]:
                            ("C-HA-VRRP", "RFC 9568 (obsoleta RFC 5798)", "VRRP"), ("C-RT-BFD", "RFC 5880", "BFD")):
         out.append(_obs(oid, "Routing", std, "-", f"{what} quando presente", "NOT_APPLICABLE", "FRRouting ausente no host"))
     out.append(_obs("C-VPN-IPSEC", "VPN", "RFC 4301 / RFC 7296", "-", "IPsec/IKEv2 quando presente", "NOT_APPLICABLE", "strongSwan/IPsec ausentes"))
-    out.append(_obs("C-VPN-OVPN", "VPN", "NOT_RFC_STANDARDIZED (OpenVPN; documentação do projeto)", "-",
-                    "Canal de dados AEAD, TLS ≥ 1.2, CRL ativa", "PASS_OBSERVED",
-                    "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305; tls-version-min 1.2; crl-verify; tls-crypt"))
+    for inst, key in (("infra (certificado)", "openvpn_server"), ("Active Directory", "openvpn_ad_server")):
+        stv, detv = rule_vpn_ovpn(repo.data(key))
+        out.append(_obs(f"C-VPN-OVPN-{'AD' if key.endswith('ad_server') else 'CERT'}", "VPN", "NOT_RFC_STANDARDIZED (OpenVPN; documentação do projeto)", "-",
+                        f"OpenVPN {inst}: canal AEAD, TLS ≥ 1.2, CRL ativa, tls-crypt", stv, detv))
     return out
+
+
+# ---------------------------------------------------------------- regras puras (testáveis: input → evidência → status)
+AEAD = {"AES-256-GCM", "AES-128-GCM", "CHACHA20-POLY1305"}
+
+
+def rule_nat_udp(udp: int, udps: int):
+    """RFC 4787 REQ-5: o timer de mapeamento UDP não deve expirar antes de 2 min. Linux: udp_timeout (não respondido) e _stream."""
+    det = f"observado: udp_timeout={udp}s (não respondido), udp_timeout_stream={udps}s (bidirecional); requisito: ≥ 120 s"
+    if udp <= 0 or udps <= 0:
+        return "NOT_OBSERVED", det, ""
+    if udp >= 120 and udps >= 120:
+        return "PASS_OBSERVED", det, ""
+    return "POTENTIAL_DEVIATION", det, (f"fluxos UDP sem resposta expiram em {udp} s (< 120 s): mapeamentos de aplicações com keepalive "
+                                         f"longo podem ser perdidos. Não alterado (OBSERVE_ONLY).")
+
+
+def rule_fw03(final: str) -> str:
+    """Bloqueio de protocolo legítimo é aceitável se intencional/documentado; se não há bloqueio, o controle não se aplica."""
+    return "PASS_OBSERVED" if not final.startswith("ACCEPT") else "NOT_APPLICABLE"
+
+
+def rule_vpn_ovpn(server):
+    if not server:
+        return "NOT_OBSERVED", "configuração do servidor não observada"
+    ciphers = set(server.get("data_ciphers") or [])
+    tlsmin = server.get("tls_version_min")
+    tc = any(x.startswith(("tls-crypt", "tls-auth")) for x in server.get("secrets_present", []))
+    ok = bool(ciphers) and ciphers <= AEAD and tlsmin in ("1.2", "1.3") and server.get("crl_verify") and tc
+    det = f"data-ciphers={':'.join(sorted(ciphers)) or 'padrão'}; tls-version-min={tlsmin or 'padrão'}; crl-verify={'sim' if server.get('crl_verify') else 'não'}; tls-crypt/auth={'sim' if tc else 'não'}"
+    return ("PASS_OBSERVED" if ok else "POTENTIAL_DEVIATION"), det

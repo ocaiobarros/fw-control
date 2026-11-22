@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type {
   AsnRow, ComplianceObs, Drift, GeoRow, NetworkOwnership, Observed, ObservedInterface, ObservedNat, ObservedRoutes, ObservedRuleset,
-  ObservedVpn, Ownership, CollectorErrorGroup, DriftView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
+  ObservedVpn, Ownership, CollectorErrorGroup, DriftView, ProtectionView, QosView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
 } from './types';
 
 const live = { refetchInterval: 10_000 };
@@ -47,3 +47,5 @@ export const useVpnAdHistory = (user: string | undefined, sinceHours: number) =>
   useQuery({ queryKey: ['vpn', 'ad', 'hist', user, sinceHours], queryFn: () => api<{ events: VpnAdEvent[]; sessions: VpnAdSession[] }>('/vpn/ad/history', { query: { user, since_hours: sinceHours } }), refetchInterval: 30_000 });
 export const useVpnAdDisconnect = () =>
   useMutation({ mutationFn: (b: { user: string; reason: string }) => api<{ disconnected: string }>(`/vpn/ad/sessions/${encodeURIComponent(b.user)}/disconnect`, { method: 'POST', body: { reason: b.reason } }) });
+export const useProtection = () => useQuery({ queryKey: ['obs', 'protection'], queryFn: () => api<ProtectionView>('/observed/protection'), refetchInterval: 15_000 });
+export const useQos = () => useQuery({ queryKey: ['obs', 'qos'], queryFn: () => api<QosView>('/observed/qos'), refetchInterval: 30_000 });

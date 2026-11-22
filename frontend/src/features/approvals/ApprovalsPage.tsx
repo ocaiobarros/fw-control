@@ -17,7 +17,7 @@ export default function ApprovalsPage() {
       <PageHeader title="Aprovações" subtitle="Solicitações de aplicação (four-eyes). Aprovar não aplica nada por si só; o alvo continua sujeito aos gates." />
       <QueryView q={q} what="listar aprovações">
         {(d) => (
-          <DataTable rows={d.items} rowKey={(r) => r.id} onRowClick={setSel} empty="Nenhuma solicitação." columns={[
+          <DataTable rows={d.items} rowKey={(r) => r.id} onRowClick={setSel} empty={<span className="block max-w-3xl text-left">Não há solicitações porque o appliance está em OBSERVE_ONLY e nenhuma alteração candidata foi enviada para aprovação. Quando a adoção for habilitada, esta área exibirá: solicitação, diff, solicitante, aprovador, status e resultado da aplicação.</span>} columns={[
             { key: 'w', header: 'Quando', render: (r) => when(r.created_at) },
             { key: 'q', header: 'Solicitante', render: (r) => r.requested_by },
             { key: 't', header: 'Alvo', render: (r) => <code>{r.target}</code> },
