@@ -229,12 +229,12 @@ class Collector:
             self.write("openvpn_ad_server", sanitize_server_conf(ro_op("openvpn.ad.conf")))
             self.ad_cycle = (self.ad_cycle + 1) % 10
             if self.ad_cycle == 1:
-                from .vpn_ad import parse_ldap_members
-                try:
-                    self.write("vpn_ad_members", {"state": "OK", "items": parse_ldap_members(ro_op("ldap.vpn.members"))})
-                except (RuntimeError, OSError):
-                    acc = os.path.exists("/etc/mooo-vpn/svc-vpn-ldap.senha")
-                    self.write("vpn_ad_members", {"state": "LDAP_ERROR" if acc else "PENDING_SERVICE_ACCOUNT", "items": []})
+                from .ldap_helper import client as ldap_client
+                try:   # estado REAL vindo do helper LDAP (root, vê o arquivo de credencial); nunca contém a senha
+                    r = ldap_client({"op": "status"})
+                    self.write("vpn_ad_members", {k: r.get(k) for k in ("state", "items", "ad_code", "ad_reason", "ms", "credential_present", "credential_set_at")})
+                except (OSError, ValueError) as e:
+                    self.write("vpn_ad_members", {"state": "LDAP_HELPER_UNAVAILABLE", "items": [], "error": type(e).__name__})
         except (RuntimeError, OSError) as e:
             self.j.append("collector.error", {"op": "openvpn.ad", "error": str(e)[:200]})
         units = ro_op("units").split()

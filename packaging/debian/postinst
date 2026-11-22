@@ -13,6 +13,12 @@ case "$1" in configure)
     systemctl is-enabled --quiet fw-control-collector.service 2>/dev/null && systemctl restart fw-control-collector.service >/dev/null 2>&1 || true
     systemctl is-enabled --quiet fw-control-history.service 2>/dev/null && systemctl restart fw-control-history.service >/dev/null 2>&1 || true
     systemctl is-enabled --quiet fw-control-api.service 2>/dev/null && systemctl restart fw-control-api.service >/dev/null 2>&1 || true
+    # helper LDAP (VPN com Active Directory): rede só para o DC; habilitado se o produto já estiver ativo
+    if systemctl is-enabled --quiet fw-control-api.service 2>/dev/null; then
+      install -d -o root -g fw-control -m 2750 /etc/fw-control/vpn-ad
+      systemctl enable --now fw-control-ldap-helper.socket >/dev/null 2>&1 || true
+      systemctl stop fw-control-ldap-helper.service >/dev/null 2>&1 || true
+    fi
     echo "fw-control atualizado (OBSERVE_ONLY)."
   else
     echo "fw-control instalado em modo OBSERVE_ONLY. Nenhum serviço foi iniciado."

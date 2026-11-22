@@ -322,7 +322,7 @@ export interface VpnAdConnected { user: string; display_name: string | null; com
 export interface VpnAdMember { user: string; display_name: string | null; disabled: boolean; locked: boolean; must_change_password: boolean }
 export interface VpnAdView {
   instance: 'infra-ad'; unit_state: string | null; collected_at: string | null; server: VpnServerMeta | null; connected: VpnAdConnected[] | null;
-  members: { state: 'OK' | 'PENDING_SERVICE_ACCOUNT' | 'LDAP_ERROR' | 'NOT_OBSERVED'; items: VpnAdMember[] };
+  members: { state: string; items: VpnAdMember[]; ad_code?: string | null; ad_reason?: string | null; ms?: number; credential_present?: boolean; credential_set_at?: string | null };
   duplicate_login_policy: string | null; profile_available: boolean; totp: string; disconnect_enabled: boolean; how_to: { grant: string; revoke: string; rollback: string };
 }
 export interface VpnAdEvent { ts_us: number; type: 'CONNECT' | 'DISCONNECT' | 'AUTH_OK' | 'AUTH_FAIL'; user: string | null; real_ip: string | null; vpn_ip?: string | null; reason?: string; reason_text?: string; ad_code?: string | null; rx?: number | null; tx?: number | null; duration_s?: number | null }
@@ -336,3 +336,6 @@ export interface ProtectionView {
   fail2ban_bans: { jail: string; ip: string }[]; fail2ban_note: string | null; threat_classification: 'NOT_ENABLED' | string; threat_note: string;
 }
 export interface QosView { collected_at: string | null; interfaces: { interface: string; shaping: boolean; default_only: boolean; qdiscs: { kind: string; handle: string; parent?: string; root?: boolean; options: Record<string, unknown>; bytes: number | null; packets: number | null; drops: number | null; overlimits: number | null; requeues: number | null; backlog: number | null; qlen: number | null }[] }[]; classes: string; filters: string; note: string }
+export interface LdapConfig { server: string; base: string; group_dn: string; bind_user: string }
+export interface LdapConfigView { ok: boolean; config: LdapConfig; ca_fingerprint_sha256: string | null; credential_present: boolean; credential_set_at: string | null; login_script_values: Omit<LdapConfig, 'bind_user'>; panel_only_fields_diverge: string[]; scope_note: string }
+export interface LdapTest { state: string; ms?: number; members?: number; ad_code?: string | null; ad_reason?: string | null; dc_certificate?: { subject?: string; not_after?: string; days_left?: number; error?: string }; credential_present: boolean; config: LdapConfig }

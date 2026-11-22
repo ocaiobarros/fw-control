@@ -12,12 +12,24 @@ import { ErrorState } from '../../design-system';
 import { API_BASE } from '../../lib/api';
 import { bytes } from '../../lib/format';
 import { cn, SemBadge, Shimmer, StatusDot, Tip, type Sem } from '../../ui/primitives';
+import { TabBar } from '../../ui/page';
+import { ldapState, VpnAdConfig } from './VpnAdConfig';
 
 const fmt = (us: number | null | undefined) => (us ? new Date(us / 1000).toLocaleString('pt-BR', { hour12: false }) : '—');
 const dur = (s: number | null | undefined) => (s == null ? '—' : s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}min` : `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`);
 const EV_SEM: Record<string, Sem> = { CONNECT: 'allow', DISCONNECT: 'unknown', AUTH_OK: 'allow', AUTH_FAIL: 'drop' };
 
 export function VpnAdPanel() {
+  const [sub, setSub] = useState<'view' | 'config'>('view');
+  return (
+    <div className="space-y-3">
+      <TabBar id="vpnad" value={sub} onChange={setSub} tabs={[{ id: 'view', label: 'Visão' }, { id: 'config', label: 'Configuração do AD' }]} />
+      {sub === 'view' ? <VpnAdView /> : <VpnAdConfig />}
+    </div>
+  );
+}
+
+function VpnAdView() {
   const q = useVpnAd();
   const [user, setUser] = useState('');
   const [hours, setHours] = useState(72);
@@ -48,7 +60,7 @@ export function VpnAdPanel() {
                 <motion.div key={c.user + c.real_address} layout initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 20 }}
                   className="grid h-[34px] items-center gap-2 border-b border-subtle px-3 text-[12px]" style={{ gridTemplateColumns: 'minmax(150px,1fr) minmax(150px,1.2fr) 150px 120px 150px 90px 90px 120px' }}>
                   <span className="flex items-center gap-2"><StatusDot sem="allow" live /><span className="truncate font-mono text-fg-strong">{c.user}</span></span>
-                  <span className="truncate">{c.display_name ?? <Tip content="Nome completo vem do AD pela conta de serviço somente leitura (svc.vpn.ldap), ainda pendente."><span className="text-fg-tertiary">aguardando svc.vpn.ldap</span></Tip>}</span>
+                  <span className="truncate">{c.display_name ?? <Tip content={`Nome completo indisponível: ${ldapState(v.members.state).text}`}><span className="text-fg-tertiary">N/A</span></Tip>}</span>
                   <span className="truncate font-mono">{c.real_address.split(':')[0]}</span><span className="font-mono">{c.virtual_address}</span>
                   <span className="font-mono text-[11px] text-fg-secondary">{c.connected_since}</span>
                   <span className="font-mono text-[11px] text-allow">{bytes(c.bytes_received)}</span><span className="font-mono text-[11px] text-info">{bytes(c.bytes_sent)}</span>
@@ -85,19 +97,20 @@ export function VpnAdPanel() {
           )}
         </Panel>
         <Panel title="Usuários liberados (GG_VPN_Usuarios)" icon={Users}>
+          {v.members.state === 'OK' && <p className="m-0 mb-1 font-mono text-[11px] text-fg-tertiary">{v.members.items.length} liberado(s){v.members.ms != null ? ` · consulta em ${v.members.ms} ms` : ''}</p>}
           {v.members.state === 'OK' ? (
             <ul className="m-0 max-h-[360px] list-none space-y-0.5 overflow-auto p-0">
               {v.members.items.map((m) => (
                 <li key={m.user} className="flex items-center gap-2 rounded px-2 py-1 text-[12px] hover:bg-[var(--hover)]">
-                  <StatusDot sem={m.disabled || m.locked ? 'drop' : 'allow'} /><span className="font-mono text-fg-strong">{m.user}</span><span className="truncate text-fg-secondary">{m.display_name}</span>
+                  <StatusDot sem={m.disabled || m.locked ? 'drop' : 'allow'} /><span className="truncate text-fg-strong">{m.display_name ?? m.user}</span><span className="font-mono text-fg-tertiary">({m.user})</span>
                   <span className="flex-1" />{m.disabled && <SemBadge sem="drop">desativada</SemBadge>}{m.locked && <SemBadge sem="alert">bloqueada</SemBadge>}{m.must_change_password && <SemBadge sem="alert">trocar senha</SemBadge>}
                 </li>
               ))}
             </ul>
           ) : (
             <div className="flex items-start gap-2 text-[12px]"><UserX className="mt-0.5 size-4 shrink-0 text-alert" />
-              <div><div className="font-medium text-fg-strong">{v.members.state === 'PENDING_SERVICE_ACCOUNT' ? 'Aguardando a conta de serviço svc.vpn.ldap' : v.members.state === 'LDAP_ERROR' ? 'Erro ao consultar o AD com a conta de serviço' : 'Ainda não consultado'}</div>
-                <div className="text-fg-secondary">Para listar os membros sem um usuário logado é preciso uma conta SOMENTE LEITURA no AD (senha em /etc/mooo-vpn/svc-vpn-ldap.senha, 600 root). O login da VPN não depende dela.</div></div></div>
+              <div><div className="font-medium text-fg-strong"><SemBadge sem={ldapState(v.members.state).sem}>{v.members.state}</SemBadge> {ldapState(v.members.state).text}{v.members.ad_code ? ` · data ${v.members.ad_code} (${v.members.ad_reason})` : ''}</div>
+                <div className="text-fg-secondary">A lista usa a conta de consulta SOMENTE LEITURA. O login da VPN não depende dela. Veja e teste em Configuração do AD.</div></div></div>
           )}
           <div className="mt-3 space-y-1 border-t border-subtle pt-2 text-[12px]">
             <p className="m-0"><b className="text-allow">Liberar:</b> <span className="text-fg-secondary">{v.how_to.grant}</span></p>

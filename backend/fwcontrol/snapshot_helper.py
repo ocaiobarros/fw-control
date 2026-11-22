@@ -46,13 +46,7 @@ OPS = {
     "listeners.udp": ["ss", "-Hlun"],
     "openvpn.ad.status": ["cat", "/run/openvpn-server/status-infra-ad.log"],
     "openvpn.ad.conf": ["cat", "/etc/openvpn/server/infra-ad.conf"],
-    # membros de GG_VPN_Usuarios via conta de serviço SOMENTE LEITURA (senha só em arquivo 600 root; -y, nunca argv)
-    "ldap.vpn.members": ["env", "LDAPTLS_CACERT=/etc/openvpn/server/ad-ca.crt", "LDAPTLS_REQCERT=demand", "ldapsearch", "-LLL", "-x",
-                         "-o", "nettimeout=5", "-l", "10", "-H", "ldaps://dc01-inframais.ad.grupoinframais.com.br",
-                         "-D", "svc.vpn.ldap@grupoinframais.com.br", "-y", "/etc/mooo-vpn/svc-vpn-ldap.senha",
-                         "-b", "DC=ad,DC=grupoinframais,DC=com,DC=br",
-                         "(memberOf:1.2.840.113556.1.4.1941:=CN=GG_VPN_Usuarios,OU=Grupos,DC=ad,DC=grupoinframais,DC=com,DC=br)",
-                         "sAMAccountName", "displayName", "userAccountControl", "lockoutTime", "pwdLastSet"],
+    # LDAP/AD: NÃO aqui (este helper não tem rede). Ver fwcontrol.ldap_helper (serviço separado, TCP só para o DC).
     # janela curta e fixa do journald (sem follow, sem cursor externo): o coletor guarda num ring limitado
     "journal.recent": ["journalctl", "--no-pager", "-o", "json", "--output-fields=MESSAGE,PRIORITY,_SYSTEMD_UNIT,SYSLOG_IDENTIFIER,_BOOT_ID,_PID",
                        "-n", "2000", "--since", "-3min"],

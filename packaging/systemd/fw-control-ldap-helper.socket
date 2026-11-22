@@ -1,0 +1,14 @@
+[Unit]
+Description=FIREWALL CONTROL LDAP helper socket (AF_UNIX; consulta ao AD da VPN com Active Directory)
+After=systemd-tmpfiles-setup.service
+
+[Socket]
+ListenStream=/run/fw-control/ldap.sock
+SocketUser=root
+SocketGroup=fw-control
+SocketMode=0660
+DirectoryMode=0750
+Accept=no
+
+[Install]
+WantedBy=sockets.target

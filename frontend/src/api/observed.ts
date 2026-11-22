@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type {
   AsnRow, ComplianceObs, Drift, GeoRow, NetworkOwnership, Observed, ObservedInterface, ObservedNat, ObservedRoutes, ObservedRuleset,
-  ObservedVpn, Ownership, CollectorErrorGroup, DriftView, ProtectionView, QosView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
+  ObservedVpn, Ownership, CollectorErrorGroup, DriftView, LdapConfig, LdapConfigView, LdapTest, ProtectionView, QosView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
 } from './types';
 
 const live = { refetchInterval: 10_000 };
@@ -49,3 +49,7 @@ export const useVpnAdDisconnect = () =>
   useMutation({ mutationFn: (b: { user: string; reason: string }) => api<{ disconnected: string }>(`/vpn/ad/sessions/${encodeURIComponent(b.user)}/disconnect`, { method: 'POST', body: { reason: b.reason } }) });
 export const useProtection = () => useQuery({ queryKey: ['obs', 'protection'], queryFn: () => api<ProtectionView>('/observed/protection'), refetchInterval: 15_000 });
 export const useQos = () => useQuery({ queryKey: ['obs', 'qos'], queryFn: () => api<QosView>('/observed/qos'), refetchInterval: 30_000 });
+export const useLdapConfig = () => useQuery({ queryKey: ['vpn', 'ad', 'ldap'], queryFn: () => api<LdapConfigView>('/vpn/ad/ldap') });
+export const useLdapTest = () => useMutation({ mutationFn: () => api<LdapTest>('/vpn/ad/ldap/test', { method: 'POST' }) });
+export const useLdapSaveConfig = () => useMutation({ mutationFn: (c: LdapConfig) => api<{ ok: boolean }>('/vpn/ad/ldap/config', { method: 'PUT', body: c }) });
+export const useLdapSavePassword = () => useMutation({ mutationFn: (password: string) => api<{ ok: boolean; state: string; set_at?: string }>('/vpn/ad/ldap/password', { method: 'PUT', body: { password } }) });
