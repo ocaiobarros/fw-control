@@ -315,3 +315,14 @@ export interface DriftView { state: string; current_sha256?: string; baseline_sh
 export interface CollectorErrorGroup { op: string; error: string; count: number; first: string; last: string; status: 'ACTIVE' | 'RESOLVED' | 'UNKNOWN'; explanation: string }
 export interface HostLogEntry { ts_us: number; cursor: string; unit: string; ident: string; priority: number; severity: string; boot: string; pid: string | null; message: string }
 export interface HostLogPage { items: HostLogEntry[]; scanned: number; truncated: boolean; next_before_us: number | null; limits: { max_limit: number; max_scan: number; timeout_s: number; ring_bytes: number } }
+
+/* ------------------------------------------------------------------ VPN infra-ad (login AD) */
+export interface VpnAdConnected { user: string; display_name: string | null; common_name: string; real_address: string; virtual_address: string; bytes_received: number; bytes_sent: number; connected_since: string; cipher: string | null }
+export interface VpnAdMember { user: string; display_name: string | null; disabled: boolean; locked: boolean; must_change_password: boolean }
+export interface VpnAdView {
+  instance: 'infra-ad'; unit_state: string | null; collected_at: string | null; server: VpnServerMeta | null; connected: VpnAdConnected[] | null;
+  members: { state: 'OK' | 'PENDING_SERVICE_ACCOUNT' | 'LDAP_ERROR' | 'NOT_OBSERVED'; items: VpnAdMember[] };
+  duplicate_login_policy: string | null; profile_available: boolean; totp: string; disconnect_enabled: boolean; how_to: { grant: string; revoke: string; rollback: string };
+}
+export interface VpnAdEvent { ts_us: number; type: 'CONNECT' | 'DISCONNECT' | 'AUTH_OK' | 'AUTH_FAIL'; user: string | null; real_ip: string | null; vpn_ip?: string | null; reason?: string; reason_text?: string; ad_code?: string | null; rx?: number | null; tx?: number | null; duration_s?: number | null }
+export interface VpnAdSession { user: string; real_ip: string | null; vpn_ip: string | null; start_us: number | null; end_us: number | null; rx: number | null; tx: number | null; duration_s: number | null; open?: boolean }

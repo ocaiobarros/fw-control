@@ -58,6 +58,7 @@ class HostLogRing:
         self.old = os.path.join(directory, "hostlog-1.jsonl")
         self.last_ts = 0
         self.last_cursors: set = set()
+        self.last_new: list = []
         if os.path.exists(self.cur):
             for e in self._read_tail(self.cur, 200):
                 self.last_ts = max(self.last_ts, e["ts_us"])
@@ -78,6 +79,7 @@ class HostLogRing:
     def ingest(self, entries: Iterable[dict]) -> int:
         new = [e for e in entries if e["ts_us"] > self.last_ts or (e["ts_us"] == self.last_ts and e["cursor"] not in self.last_cursors)]
         new = [e for e in new if e["cursor"] not in self.last_cursors]
+        self.last_new = new
         if not new:
             return 0
         new.sort(key=lambda e: e["ts_us"])

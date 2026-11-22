@@ -11,13 +11,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useObservedVpn, useVpnDryRun } from '../../api/observed';
+import { VpnAdPanel } from './VpnAd';
 import type { VpnCertView, VpnClientView, VpnFullView, VpnSession } from '../../api/types';
 import { ErrorState } from '../../design-system';
 import { ago, bytes, when } from '../../lib/format';
 import { cn, semOf, SemBadge, Shimmer, StatusDot, Tip, type Sem } from '../../ui/primitives';
 
 const TABS = [
-  { id: 'overview', label: 'Overview' }, { id: 'clients', label: 'Clientes' }, { id: 'sessions', label: 'Sessões' },
+  { id: 'overview', label: 'Overview' }, { id: 'ad', label: 'Login AD (infra-ad)' }, { id: 'clients', label: 'Clientes' }, { id: 'sessions', label: 'Sessões' },
   { id: 'certificates', label: 'Certificados' }, { id: 'ca', label: 'CA' }, { id: 'revocation', label: 'Revogação' },
   { id: 'server', label: 'Servidor' }, { id: 'logs', label: 'Logs' },
 ] as const;
@@ -63,6 +64,7 @@ export default function VpnPage() {
       {q.error && <ErrorState error={q.error} what="ler a VPN observada" onRetry={() => void q.refetch()} />}
       {q.data && !v && <Empty icon={Server} title="Visão da VPN indisponível" why="O backend instalado ainda não fornece a visão consolidada." next="Atualize o pacote." />}
       {v && tab === 'overview' && <Overview v={v} onTab={(t) => nav(`/vpn/${t}`)} />}
+      {tab === 'ad' && <VpnAdPanel />}
       {v && tab === 'clients' && <Clients v={v} onRevoke={setRevoke} onOpen={setClient} />}
       {v && tab === 'sessions' && <Sessions v={v} />}
       {v && tab === 'certificates' && <Certificates v={v} onOpen={(c) => setClient(v.clients.find((x) => x.serial === c.serial) ?? null)} />}

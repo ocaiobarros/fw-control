@@ -300,6 +300,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     from .routes_config import register as reg_config
     reg_data(app, st, ready, perm)
     reg_config(app, st, ready, perm, reauth)
+    from .routes_vpnad import register as reg_vpnad
+    reg_vpnad(app, st, perm, reauth)
 
     # Optional: serve the built SPA from the API process (single loopback listener, no nginx) — FWC_UI_DIR
     ui = os.environ.get("FWC_UI_DIR")

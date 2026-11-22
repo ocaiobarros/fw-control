@@ -108,6 +108,7 @@ class Collector:
         self.tracker = None
         self.rtracker = None
         self.hostlog = None
+        self.ad_cycle = 0
         self.prev_links = {}
         self.prev_ts = None
 
@@ -218,8 +219,24 @@ class Collector:
             if self.hostlog is None:
                 self.hostlog = HostLogRing(self.dir)
             self.hostlog.ingest(parse_journal_json(ro_op("journal.recent")))
+            from .vpn_ad import append_events
+            append_events(self.dir, self.hostlog.last_new)
         except (RuntimeError, OSError) as e:
             self.j.append("collector.error", {"op": "journal.recent", "error": str(e)[:200]})
+        try:   # VPN infra-ad (login AD): status, config sanitizada e membros (conta de serviço read-only, a cada 10 ciclos)
+            from .vpn_view import sanitize_server_conf
+            self.write("openvpn_ad_status", parse_openvpn_status(ro_op("openvpn.ad.status")))
+            self.write("openvpn_ad_server", sanitize_server_conf(ro_op("openvpn.ad.conf")))
+            self.ad_cycle = (self.ad_cycle + 1) % 10
+            if self.ad_cycle == 1:
+                from .vpn_ad import parse_ldap_members
+                try:
+                    self.write("vpn_ad_members", {"state": "OK", "items": parse_ldap_members(ro_op("ldap.vpn.members"))})
+                except (RuntimeError, OSError):
+                    acc = os.path.exists("/etc/mooo-vpn/svc-vpn-ldap.senha")
+                    self.write("vpn_ad_members", {"state": "LDAP_ERROR" if acc else "PENDING_SERVICE_ACCOUNT", "items": []})
+        except (RuntimeError, OSError) as e:
+            self.j.append("collector.error", {"op": "openvpn.ad", "error": str(e)[:200]})
         units = ro_op("units").split()
         self.write("services", dict(zip(UNITS, units)))
         sysctl = parse_sysctl(ro_op("sysctl"))

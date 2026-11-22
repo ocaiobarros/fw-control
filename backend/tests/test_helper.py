@@ -7,8 +7,11 @@ from fwcontrol.collector import parse_easyrsa_index, parse_openvpn_status
 def test_ops_are_enumerated_and_read_only():
     forbidden = ("-f", "flush", "add", "del", "delete", "replace", "-F", "-D", "-w", "set", "restart", "stop", "start")
     for op, argv in sh.OPS.items():
-        assert not any(a in forbidden for a in argv), op
-        assert argv[0] in ("nft", "ip", "tc", "conntrack", "bpftool", "systemctl", "sysctl", "cat", "ss", "openssl", "journalctl")
+        ldap = argv[0] == "env" and len(argv) > 3 and argv[3] == "ldapsearch"   # -D = bind DN (leitura), não 'delete'
+        assert not any(a in forbidden and not (ldap and a == "-D") for a in argv), op
+        assert argv[0] in ("nft", "ip", "tc", "conntrack", "bpftool", "systemctl", "sysctl", "cat", "ss", "openssl", "journalctl", "env")
+        if argv[0] == "env":   # só ldapsearch read-only com senha em arquivo (-y), nunca em argv
+            assert argv[3] == "ldapsearch" and "-y" in argv and "-w" not in argv and "-W" not in argv and not any(a in ("ldapmodify", "ldapadd", "ldapdelete") for a in argv)
         if argv[0] == "journalctl":
             assert "-f" not in argv and "--follow" not in argv and "-n" in argv and "--since" in argv and not any(a.startswith(("--vacuum", "--rotate", "--flush")) for a in argv)
         if argv[0] == "openssl":
@@ -16,7 +19,8 @@ def test_ops_are_enumerated_and_read_only():
         if argv[0] == "systemctl":
             assert argv[1] == "is-active"
         if argv[0] == "cat":
-            assert argv[1] in ("/run/openvpn-server/status-infra.log", "/etc/openvpn/infra-pki/index.txt", "/proc/modules", "/etc/openvpn/server/infra.conf")
+            assert argv[1] in ("/run/openvpn-server/status-infra.log", "/etc/openvpn/infra-pki/index.txt", "/proc/modules", "/etc/openvpn/server/infra.conf",
+                               "/run/openvpn-server/status-infra-ad.log", "/etc/openvpn/server/infra-ad.conf")
 
 
 def _serve(tmp_path, allowed):

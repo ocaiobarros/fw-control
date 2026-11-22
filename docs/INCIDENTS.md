@@ -27,3 +27,7 @@
   `/etc/openvpn/server/teste-ad.conf` removido, `/usr/local/sbin/aplicar-vpn-ad.sh` criado (22:41:58), sysctls/qdisc/rotas de tun9 ausentes.
 - Autor: sessão SSH root aberta às 22:39:54 (não originada pelo FIREWALL CONTROL). A instalação 0.1.12 só substituiu arquivos do pacote
   e reiniciou serviços fw-control-*. Nada foi revertido (mudança de terceiro). PRODUCTION_MUTATIONS do produto: 0.
+
+## CHG-003 — VPN infra-ad (login AD) aplicada com aprovação do owner (2026-11-21 22:52 -04)
+Ver docs/runbooks/VPN-AD-infra-ad.md. Fingerprint PRE-VPNAD-20261121T225225 × POST-VPNAD-*: mudanças restritas a tun1/192.168.51.0/24, listeners 1195/7506,
+3 regras nft `fwc:vpn-ad`, jail fail2ban e arquivos listados. infra (1194) inalterada. Módulos de kernel: inalterados.

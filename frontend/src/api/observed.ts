@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type {
   AsnRow, ComplianceObs, Drift, GeoRow, NetworkOwnership, Observed, ObservedInterface, ObservedNat, ObservedRoutes, ObservedRuleset,
-  ObservedVpn, Ownership, CollectorErrorGroup, DriftView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
+  ObservedVpn, Ownership, CollectorErrorGroup, DriftView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
 } from './types';
 
 const live = { refetchInterval: 10_000 };
@@ -42,3 +42,8 @@ export interface HostLogFilter { unit?: string; max_priority?: number; since_min
 export const useHostLogs = (f: HostLogFilter, live: boolean) =>
   useQuery({ queryKey: ['logs', 'host', f], queryFn: () => api<HostLogPage>('/logs/host', { query: { ...f } }), refetchInterval: live ? 10_000 : false, placeholderData: (p) => p });
 export const useHostLogUnits = () => useQuery({ queryKey: ['logs', 'host', 'units'], queryFn: () => api<{ items: { unit: string; count: number; errors: number }[] }>('/logs/host/units'), staleTime: 60_000 });
+export const useVpnAd = () => useQuery({ queryKey: ['vpn', 'ad'], queryFn: () => api<VpnAdView>('/vpn/ad'), refetchInterval: 15_000 });
+export const useVpnAdHistory = (user: string | undefined, sinceHours: number) =>
+  useQuery({ queryKey: ['vpn', 'ad', 'hist', user, sinceHours], queryFn: () => api<{ events: VpnAdEvent[]; sessions: VpnAdSession[] }>('/vpn/ad/history', { query: { user, since_hours: sinceHours } }), refetchInterval: 30_000 });
+export const useVpnAdDisconnect = () =>
+  useMutation({ mutationFn: (b: { user: string; reason: string }) => api<{ disconnected: string }>(`/vpn/ad/sessions/${encodeURIComponent(b.user)}/disconnect`, { method: 'POST', body: { reason: b.reason } }) });
