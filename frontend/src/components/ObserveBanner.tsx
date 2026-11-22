@@ -14,10 +14,8 @@ export function ObserveBanner() {
           <strong>{t.controlPlaneOffline}</strong> Operações críticas estão bloqueadas até a reconexão.
         </div>
       )}
-      <div className="callout candidate" style={{ borderRadius: 0, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Badge tone="candidate">{info.data?.mode ?? 'OBSERVE_ONLY'}</Badge>
-        <span className="small">{t.observeOnly}</span>
-      </div>
+      {/* O modo (OBSERVE ONLY) vive na TopBar; aqui só o alerta crítico de control plane. */}
+      <span className="sr-only">Modo: {info.data?.mode ?? 'OBSERVE_ONLY'}. {t.observeOnly}</span>
     </div>
   );
 }

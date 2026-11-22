@@ -5,7 +5,7 @@ import { API_BASE } from './api';
 // Reconnects with exponential backoff (1s → 30s). One connection for the whole app.
 export interface LiveSnapshot {
   ts: string;
-  overall: 'OPERATIONAL' | 'DEGRADED' | 'CRITICAL';
+  overall: 'OPERATIONAL' | 'ATTENTION' | 'DEGRADED' | 'CRITICAL' | 'UNKNOWN';
   subsystems: Record<string, string>;
   rates: Record<string, { rx_bps: number; tx_bps: number; rx_pps: number; tx_pps: number; rx_drops: number; tx_drops: number }> | null;
   conntrack: { count: number | null; [k: string]: number | null } | null;

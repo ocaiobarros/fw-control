@@ -1,12 +1,14 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { height: 100%; }
-body { margin: 0; font-family: var(--font-sans); font-size: var(--fs-md); color: var(--fg); background: var(--bg); line-height: 1.45; -webkit-font-smoothing: antialiased; }
+body { margin: 0; font-family: var(--font-sans); font-size: var(--fs-md); color: var(--fg); background: var(--canvas); line-height: 1.45; -webkit-font-smoothing: antialiased; font-feature-settings: 'cv11', 'ss01'; }
 a { color: var(--brand); }
-code, pre, .mono { font-family: var(--font-mono); font-size: var(--fs-sm); }
+code, pre, .mono { font-family: var(--font-mono); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.tnum { font-variant-numeric: tabular-nums; }
+::selection { background: var(--info-bg); }
 h1 { font-size: var(--fs-2xl); margin: 0 0 var(--space-3); font-weight: var(--fw-semibold); }
 h2 { font-size: var(--fs-xl); margin: 0 0 var(--space-3); font-weight: var(--fw-semibold); }
 h3 { font-size: var(--fs-lg); margin: 0 0 var(--space-2); font-weight: var(--fw-semibold); }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip-link { position: absolute; left: -999px; top: 8px; background: var(--bg-elev); padding: 8px 12px; z-index: var(--z-palette); }
 .skip-link:focus { left: 8px; }

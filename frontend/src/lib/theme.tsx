@@ -12,7 +12,7 @@ interface ThemeCtx {
 const Ctx = createContext<ThemeCtx | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [mode, setModeState] = useState<ThemeMode>(() => load<ThemeMode>('theme', 'SYSTEM'));
+  const [mode, setModeState] = useState<ThemeMode>(() => load<ThemeMode>('theme', 'DARK'));
   const mq = useMemo(darkQuery, []);
   const [sysDark, setSysDark] = useState(mq.matches);
   useEffect(() => {
@@ -42,4 +42,14 @@ export function useTheme(): ThemeCtx {
   const c = useContext(Ctx);
   if (!c) throw new Error('ThemeProvider ausente');
   return c;
+}
+
+/** Densidade (Compact = padrão enterprise). Persistida; aplicada em <html data-density>. */
+export type Density = 'compact' | 'comfortable';
+export function getDensity(): Density {
+  return load<Density>('density', 'compact');
+}
+export function applyDensity(d: Density) {
+  document.documentElement.dataset.density = d;
+  save('density', d);
 }

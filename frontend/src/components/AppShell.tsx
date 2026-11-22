@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
-import { MotionConfig } from 'motion/react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { TipProvider } from '../ui/primitives';
 import { useAuth } from '../auth/AuthContext';
 import { ReauthDialog } from '../auth/ReauthDialog';
 import { ConflictDialog } from '../candidate/ConflictDialog';
@@ -16,6 +17,7 @@ import { TopBar } from './TopBar';
 
 export function AppShell() {
   const nav = useNavigate();
+  const loc = useLocation();
   const { can } = useAuth();
   const reduced = useReducedMotionPref();
   const [palette, setPalette] = useState(false);
@@ -33,7 +35,7 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const commands = useMemo<Command[]>(() => {
-    const pages = NAV.flatMap((n) => [n, ...(n.children ?? [])])
+    const pages = NAV
       .filter((n) => can(n.perm))
       .map((n) => ({ id: `go:${n.path}:${n.label}`, label: `Ir para ${n.label}`, hint: n.path, keywords: n.keywords, run: () => nav(n.path) }));
     const actions: Command[] = [
@@ -58,17 +60,28 @@ export function AppShell() {
   };
   return (
     <MotionConfig reducedMotion={reduced ? 'always' : 'user'}>
+      <TipProvider delayDuration={350}>
       <LiveProvider enabled>
         <a className="skip-link" href="#main">Pular para o conteúdo</a>
-        <div style={{ display: 'flex', minHeight: '100vh' }}>
+        <div className="flex min-h-screen bg-canvas">
           <Sidebar />
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="flex min-w-0 flex-1 flex-col">
             <TopBar onPalette={() => setPalette(true)} />
             <ObserveBanner />
-            <main id="main" tabIndex={-1}>
-              <Suspense fallback={<div className="page"><Skeleton count={6} height={24} /></div>}>
-                <Outlet />
-              </Suspense>
+            <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={loc.pathname}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <Suspense fallback={<div className="page"><Skeleton count={6} height={24} /></div>}>
+                    <Outlet />
+                  </Suspense>
+                </motion.div>
+              </AnimatePresence>
             </main>
           </div>
         </div>
@@ -77,6 +90,7 @@ export function AppShell() {
         <ReauthDialog />
         <CommandPalette commands={commands} dynamic={dynamic} open={palette} onClose={() => setPalette(false)} />
       </LiveProvider>
+      </TipProvider>
     </MotionConfig>
   );
 }

@@ -22,11 +22,13 @@ export interface SystemInfo {
   gates: Record<string, boolean>; networking_gates: Record<string, boolean>;
   site_id: string; node_id: string; hostname: string; licensing: string;
 }
-export type HealthState = 'OPERATIONAL' | 'DEGRADED' | 'CRITICAL';
-export interface HealthCheck { name: string; ok: boolean; detail?: string; critical?: boolean }
+export type HealthState = 'OPERATIONAL' | 'ATTENTION' | 'DEGRADED' | 'CRITICAL' | 'UNKNOWN';
+export interface HealthCheck { name: string; ok: boolean | null; detail?: string | null; critical?: boolean; advisory?: boolean; informational?: boolean }
+export type HealthDimension = 'data_plane' | 'manageability' | 'observability' | 'control_plane';
 export interface Health {
   overall: HealthState;
   subsystems: Record<string, { state: HealthState; checks: HealthCheck[] }>;
+  dimensions?: Record<HealthDimension, HealthState>;
   evaluated_at: string;
 }
 export interface JournalStatus {

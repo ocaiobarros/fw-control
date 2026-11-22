@@ -1,0 +1,134 @@
+/*
+ * FIREWALL CONTROL — design tokens 2026 (fonte única de verdade).
+ * Dark-first. Toda cor tem significado; componentes nunca usam valores literais.
+ * Tailwind v4 entra só com theme+utilities (sem preflight) para conviver com o CSS legado durante a migração.
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+:root {
+  /* ---------- superfícies (escuro = padrão) ---------- */
+  --canvas: #090b0f;
+  --surface-1: #0e1116;
+  --surface-2: #13171e;
+  --surface-3: #1a1f28;
+  --surface-sunken: #07090c;
+  --border-subtle: #1f2530;
+  --border-strong: #2e3644;
+  --hover: rgb(255 255 255 / 0.045);
+  --active: rgb(255 255 255 / 0.075);
+
+  /* ---------- texto (AA sobre surface-1; fg-subtle ≥ 4.8:1) ---------- */
+  --fg-strong: #f2f4f8;
+  --fg-default: #dfe3ea;
+  --fg-secondary: #a9b0bd;
+  --fg-tertiary: #808a9b;
+  --fg-on-accent: #090b0f;
+
+  /* ---------- semântica funcional ---------- */
+  --allow: #3ecf8e;   --allow-bg: rgb(62 207 142 / 0.12);   --allow-line: rgb(62 207 142 / 0.35);
+  --drop: #f2555a;    --drop-bg: rgb(242 85 90 / 0.12);     --drop-line: rgb(242 85 90 / 0.38);
+  --reject: #f08c3a;  --reject-bg: rgb(240 140 58 / 0.12);  --reject-line: rgb(240 140 58 / 0.38);
+  --alert: #f5b83d;   --alert-bg: rgb(245 184 61 / 0.12);   --alert-line: rgb(245 184 61 / 0.38);
+  --inspect: #3cc8e0; --inspect-bg: rgb(60 200 224 / 0.12); --inspect-line: rgb(60 200 224 / 0.35);
+  --info: #6ea8ff;    --info-bg: rgb(110 168 255 / 0.12);   --info-line: rgb(110 168 255 / 0.35);
+  --candidate: #ab8efb; --candidate-bg: rgb(171 142 251 / 0.13); --candidate-line: rgb(171 142 251 / 0.38);
+  --unknown: #8f98a8; --unknown-bg: rgb(143 152 168 / 0.12); --unknown-line: rgb(143 152 168 / 0.32);
+
+  /* identidade: primário neutro de alto contraste (sem cor decorativa) */
+  --accent: #f2f4f8;
+  --accent-hover: #ffffff;
+  --focus-ring: #6ea8ff;
+
+  /* ---------- gráficos ---------- */
+  --chart-rx: #3ecf8e;
+  --chart-tx: #6ea8ff;
+  --chart-3: #ab8efb;
+  --chart-4: #f5b83d;
+  --chart-grid: rgb(255 255 255 / 0.06);
+  --chart-axis: #6b7485;
+
+  /* ---------- tipografia ---------- */
+  --font-sans: "Geist Variable", "Geist", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", "JetBrains Mono", ui-monospace, monospace;
+
+  /* ---------- geometria / movimento ---------- */
+  --radius-xs: 4px; --radius-sm: 6px; --radius-md: 8px; --radius-lg: 10px; --radius-pill: 999px;
+  --dur-micro: 120ms; --dur-fast: 150ms; --dur-base: 200ms; --dur-drawer: 220ms; --dur-slow: 260ms;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease: var(--ease-out);
+  --shadow-float: 0 12px 40px -8px rgb(0 0 0 / 0.65), 0 0 0 1px var(--border-strong);
+
+  --sidebar-w: 232px; --sidebar-w-collapsed: 56px; --topbar-h: 48px; --strip-h: 36px; --candidatebar-h: 52px;
+  --z-base: 0; --z-sticky: 10; --z-sidebar: 20; --z-topbar: 30; --z-drawer: 40; --z-modal: 50; --z-popover: 60; --z-toast: 70; --z-palette: 80;
+
+  /* ---------- densidade: Compact (padrão) ---------- */
+  --fs-2xs: 10.5px; --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-lg: 15px; --fs-xl: 18px; --fs-2xl: 22px; --fs-metric: 24px;
+  --space-0: 0; --space-1: 4px; --space-2: 6px; --space-3: 10px; --space-4: 12px; --space-5: 16px; --space-6: 24px; --space-7: 36px;
+  --row-h: 30px; --control-h: 28px;
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 650;
+
+  /* ---------- aliases legados (CSS existente) ---------- */
+  --bg: var(--canvas); --bg-elev: var(--surface-1); --bg-sunken: var(--surface-sunken); --bg-hover: var(--surface-2); --bg-active: var(--surface-3);
+  --fg: var(--fg-default); --fg-muted: var(--fg-secondary); --fg-subtle: var(--fg-tertiary); --fg-inverse: var(--fg-on-accent);
+  --border: var(--border-subtle); --focus: var(--focus-ring);
+  --brand: var(--info); --brand-fg: var(--fg-on-accent); --brand-soft: var(--info-bg);
+  --shadow-1: none; --shadow-2: var(--shadow-float); --shadow-3: var(--shadow-float);
+  --ok: var(--allow); --ok-soft: var(--allow-bg); --warn: var(--alert); --warn-soft: var(--alert-bg);
+  --crit: var(--drop); --crit-soft: var(--drop-bg); --info-soft: var(--info-bg);
+  --observed: #9cc3e6; --observed-soft: rgb(156 195 230 / 0.12); --candidate-soft: var(--candidate-bg);
+  --unknown-soft: var(--unknown-bg);
+  --chart-1: var(--chart-tx); --chart-2: var(--chart-4);
+
+  color-scheme: dark;
+}
+
+:root[data-density="comfortable"] {
+  --fs-xs: 11.5px; --fs-sm: 12.5px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 24px; --fs-metric: 28px;
+  --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 32px; --space-7: 48px;
+  --row-h: 38px; --control-h: 32px; --topbar-h: 52px;
+}
+
+/* Claro: mesmo vocabulário, valores próprios (não é inversão automática). */
+:root[data-theme="light"] {
+  --canvas: #f6f7f9; --surface-1: #ffffff; --surface-2: #f1f3f6; --surface-3: #e8ebf0; --surface-sunken: #eef0f3;
+  --border-subtle: #e2e6ec; --border-strong: #c9d0da; --hover: rgb(9 11 15 / 0.04); --active: rgb(9 11 15 / 0.07);
+  --fg-strong: #0b0e13; --fg-default: #1b212b; --fg-secondary: #4b5565; --fg-tertiary: #677284; --fg-on-accent: #ffffff;
+  --allow: #0f8a56; --drop: #c62f35; --reject: #b8581a; --alert: #94620a; --inspect: #0b7d92; --info: #2361d6; --candidate: #6a43d1; --unknown: #5d6676;
+  --accent: #0b0e13; --accent-hover: #000000; --focus-ring: #2361d6;
+  --chart-rx: #0f8a56; --chart-tx: #2361d6; --chart-grid: rgb(9 11 15 / 0.07); --chart-axis: #677284;
+  --observed: #3c5a78; --observed-soft: rgb(60 90 120 / 0.1);
+  --shadow-float: 0 12px 32px -8px rgb(9 11 15 / 0.22), 0 0 0 1px var(--border-subtle);
+  color-scheme: light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-micro: 0ms; --dur-fast: 0ms; --dur-base: 0ms; --dur-drawer: 0ms; --dur-slow: 0ms; }
+}
+:root[data-motion="off"] { --dur-micro: 0ms; --dur-fast: 0ms; --dur-base: 0ms; --dur-drawer: 0ms; --dur-slow: 0ms; }
+
+/* Tokens expostos ao Tailwind (bg-surface-1, text-fg-secondary, border-subtle, text-allow …). */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-sunken: var(--surface-sunken);
+  --color-subtle: var(--border-subtle);
+  --color-strong: var(--border-strong);
+  --color-fg-strong: var(--fg-strong);
+  --color-fg: var(--fg-default);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg-tertiary: var(--fg-tertiary);
+  --color-allow: var(--allow);
+  --color-drop: var(--drop);
+  --color-reject: var(--reject);
+  --color-alert: var(--alert);
+  --color-inspect: var(--inspect);
+  --color-info: var(--info);
+  --color-candidate: var(--candidate);
+  --color-unknown: var(--unknown);
+  --color-accent: var(--accent);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}

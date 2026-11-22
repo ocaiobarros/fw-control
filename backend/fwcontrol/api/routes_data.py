@@ -69,8 +69,21 @@ def _health(st) -> dict:
     subs = {}
 
     def sub(name, checks):
-        oks = [c["ok"] for c in checks]
-        state = "OPERATIONAL" if all(x is True for x in oks) else "CRITICAL" if any(x is False and c.get("critical") for x, c in zip(oks, checks)) else "DEGRADED"
+        """OPERATIONAL | ATTENTION (só avisos) | DEGRADED | CRITICAL | UNKNOWN (nada observado). None ≠ ok."""
+        rated = [c for c in checks if not c.get("informational")]
+        oks = [c["ok"] for c in rated]
+        if any(x is False and c.get("critical") for x, c in zip(oks, rated)):
+            state = "CRITICAL"
+        elif any(x is False and not c.get("advisory") for x, c in zip(oks, rated)):
+            state = "DEGRADED" if name != "manageability" else "ATTENTION"
+        elif any(x is False for x in oks):
+            state = "ATTENTION"
+        elif all(x is None for x in oks):
+            state = "UNKNOWN"
+        elif any(x is None for x in oks):
+            state = "DEGRADED" if name != "manageability" else "ATTENTION"
+        else:
+            state = "OPERATIONAL"
         subs[name] = {"state": state, "checks": checks}
 
     nft_age = _age(o.collected_at("nft"))
@@ -82,17 +95,37 @@ def _health(st) -> dict:
         ct_pct = None
     routes = o.data("routes4") or []
     drift = (o.data("drift") or {}).get("state", "UNKNOWN")
+    fwd = sysctl.get("net.ipv4.ip_forward")
+    links = o.data("links") or []
+    # DATA_PLANE_HEALTH: só fatos do plano de dados (encaminhamento, rota, conntrack, enlaces). Ownership/drift NÃO entram aqui.
+    up_with_addr = [l for l in links if "UP" in (l.get("flags") or []) and l.get("ifname") != "lo"]
+    no_carrier = sorted(l.get("ifname") for l in up_with_addr if "LOWER_UP" not in (l.get("flags") or []) and l.get("ifname"))
     sub("data_plane", [
-        {"name": "ruleset legível (snapshot recente)", "ok": nft_age is not None and nft_age < 300, "detail": f"idade {nft_age and round(nft_age)} s"},
-        {"name": "rota default presente", "ok": any(r.get("dst") == "default" for r in routes), "critical": True},
-        {"name": "conntrack < 90%", "ok": ct_pct is not None and ct_pct < 90, "detail": f"{ct_pct and round(ct_pct, 1)}%"},
-        {"name": "drift do ruleset", "ok": drift == "IN_SYNC", "detail": drift}])
+        {"name": "rota default presente", "ok": any(r.get("dst") == "default" for r in routes) if routes else None, "critical": True,
+         "detail": None if routes else "NOT_OBSERVED"},
+        {"name": "IPv4 forwarding", "ok": (fwd == "1") if fwd is not None else None, "critical": True, "detail": fwd if fwd is not None else "NOT_OBSERVED"},
+        {"name": "conntrack < 90%", "ok": (ct_pct < 90) if ct_pct is not None else None, "detail": f"{round(ct_pct, 1)}%" if ct_pct is not None else "NOT_OBSERVED"},
+        {"name": "interfaces administrativamente UP com carrier", "ok": not no_carrier if links else None, "advisory": True,
+         "detail": ("sem carrier: " + ", ".join(no_carrier)) if no_carrier else ("ok" if links else "NOT_OBSERVED")}])
+    # MANAGEABILITY: o produto consegue gerenciar com segurança? (owners, drift, regras opacas, gate)
+    rs = o.ruleset()
+    summ = rs.summary() if rs else {}
+    ownership = summ.get("ownership")
+    sub("manageability", [
+        {"name": "firewall com um único gerenciador", "ok": (ownership != "MULTIPLE_MANAGERS") if ownership else None,
+         "detail": ownership or "NOT_OBSERVED"},
+        {"name": "ruleset igual à baseline aceita", "ok": (drift == "IN_SYNC") if drift != "UNKNOWN" else None, "detail": drift},
+        {"name": "regras compreendidas pelo parser", "ok": (summ.get("opaque", 0) == 0) if summ else None,
+         "detail": f"{summ.get('opaque')} OPAQUE_UNMANAGED" if summ else "NOT_OBSERVED"},
+        {"name": "adoption gate", "ok": None, "detail": "ADOPTION_NOT_AUTHORIZED (OBSERVE_ONLY)", "informational": True}])
     integ = _cached(st, "quick_check", 300, lambda: st.db.conn().execute("PRAGMA quick_check").fetchone()[0])
     sub("control_plane", [{"name": "API", "ok": True}, {"name": "control.db quick_check", "ok": integ == "ok", "detail": integ}])
     ch = o.data("collector_health") or {}
     ch_age = _age(o.collected_at("collector_health"))
     jp = st.journal.pressure()
-    sub("observability", [{"name": "collector progredindo", "ok": ch.get("state") == "PROGRESSING" and ch_age is not None and ch_age < 60,
+    sub("observability", [{"name": "ruleset legível (snapshot recente)", "ok": nft_age is not None and nft_age < 300,
+                           "detail": f"idade {round(nft_age)} s" if nft_age is not None else "NOT_OBSERVED"},
+                          {"name": "collector progredindo", "ok": ch.get("state") == "PROGRESSING" and ch_age is not None and ch_age < 60,
                            "detail": f"{ch.get('state', 'NOT_OBSERVED')} há {ch_age and round(ch_age)} s"},
                           {"name": "journal", "ok": jp == "NORMAL", "detail": jp}])
     hs = st.history.status()
@@ -101,9 +134,12 @@ def _health(st) -> dict:
     av = st.audit.verify_incremental()
     sub("security_plane", [{"name": "cadeia de auditoria", "ok": av["ok"], "detail": f"{av['checked']} eventos"}])
     sub("integrations", [{"name": "webhooks/syslog", "ok": True, "detail": "OFF (default)"}])
-    order = {"OPERATIONAL": 0, "DEGRADED": 1, "CRITICAL": 2}
-    overall = max((v["state"] for v in subs.values()), key=lambda x: order[x])
-    return {"overall": overall, "subsystems": subs, "evaluated_at": timeutil.iso()}
+    order = {"OPERATIONAL": 0, "ATTENTION": 1, "UNKNOWN": 2, "DEGRADED": 2, "CRITICAL": 3}
+    # overall NÃO mistura gerenciabilidade: ownership conflict não é falha do plano de dados (item 20)
+    overall = max((v["state"] for k, v in subs.items() if k != "manageability"), key=lambda x: order[x])
+    return {"overall": overall, "dimensions": {"data_plane": subs["data_plane"]["state"], "manageability": subs["manageability"]["state"],
+                                               "observability": subs["observability"]["state"], "control_plane": subs["control_plane"]["state"]},
+            "subsystems": subs, "evaluated_at": timeutil.iso()}
 
 
 def register(app, st, ready, perm):
