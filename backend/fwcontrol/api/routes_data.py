@@ -255,6 +255,19 @@ def register(app, st, ready, perm):
         data = _cached(st, f"fwview:{at}", 300, lambda: build(rs))
         return {"source": "OBSERVED", "collected_at": at, "mode": "OBSERVE_ONLY", **data}
 
+    @app.get("/api/v1/observed/network")
+    def network_view(ctx: Ctx = Depends(perm("network.read"))):
+        """Zonas/WANs/redes internas INFERIDAS do estado observado (com evidência). Somente leitura."""
+        from ..network_view import build as net_build
+        from ..rules_view import build as fw_build
+        rs = o.ruleset()
+        rules = fw_build(rs)["rules"] if rs else []
+        ifs = [dict(i) if isinstance(i, dict) else i.__dict__ for i in (o.interfaces() or [])]
+        routes = o.data("routes4") or []
+        lw = o.data("link_watch") or {"present": False}
+        data = net_build(ifs, routes, rules, o.data("listeners_udp"), o.data("services") or {}, lw, lw.get("cron_refs"))
+        return {"source": "OBSERVED", "collected_at": o.collected_at("routes4"), **data}
+
     @app.get("/api/v1/observed/ownership")
     def ownership(ctx: Ctx = Depends(perm("policy.read"))):
         rs = o.ruleset()

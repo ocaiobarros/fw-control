@@ -292,3 +292,14 @@ export interface VpnFullView {
   sessions: VpnSession[] | null; clients: VpnClientView[]; certificates: VpnCertView[]; revocations: { common_name: string; serial: string; revoked_at: string | null; reason: string | null; in_crl: boolean | null }[];
   pki: { ca_days_left: number | null; crl_days_left: number | null; valid: number; expiring: number; expired: number; revoked: number; revoked_missing_from_crl: string[] }; expiring_threshold_days: number;
 }
+
+/* ------------------------------------------------------------------ rede inferida (zonas/WAN/LAN) */
+export interface NetZone { name: string; interfaces: string[]; prefixes: string[]; evidence: string[]; inferred: true }
+export interface NetWan { interface: string; admin_up: boolean; carrier: boolean; status: 'UP' | 'DOWN'; down_reason: string | null; addresses: string[]; gateway?: string | null; default_route?: boolean; address_source?: string; mtu: number | null; metric?: number | null; legacy_link_watch?: boolean }
+export interface NetInternal { interface: string; cidr: string; gateway_local: string; zone: string; vlan_id: number | null; dns_provider: string | null; dns_listening: boolean; dns_intercepted: boolean; dhcp_listening: boolean; dhcp_scope: string | null }
+export interface NetworkView {
+  source: Source; collected_at: string | null; zones: NetZone[]; wans: NetWan[]; unassigned: NetWan[]; internal: NetInternal[];
+  link_watch: { present: boolean; interfaces?: string[]; tables?: string[]; summary?: string[]; unit_state?: string | null; scheduled?: boolean; cron_refs?: string[]; status?: string };
+  dns_interception: { interfaces: string[]; proto: string | null; rule: string; to: string }[];
+  dhcp: { listening: string[]; unit: string | null; note: string };
+}

@@ -160,6 +160,21 @@ class Collector:
             self.write("openvpn_crl", parse_crl_text(ro_op("openvpn.crl")))
         except (RuntimeError, OSError) as e:
             self.j.append("collector.error", {"op": "openvpn", "error": str(e)[:200]})
+        try:   # escutas UDP (DHCP/DNS) e script legado de failover: só leitura, sem executar nada
+            from .network_view import parse_link_watch, parse_listeners
+            self.write("listeners_udp", parse_listeners(ro_op("listeners.udp")))
+            lw_path = "/usr/local/sbin/link-watch-inframais.sh"
+            lw_text = open(lw_path, encoding="utf-8", errors="replace").read(65536) if os.path.exists(lw_path) else None
+            refs = []
+            for cf in ["/etc/crontab"] + [os.path.join("/etc/cron.d", x) for x in (os.listdir("/etc/cron.d") if os.path.isdir("/etc/cron.d") else [])]:
+                try:
+                    if "link-watch" in open(cf, errors="replace").read(65536):
+                        refs.append(cf)
+                except OSError:
+                    pass
+            self.write("link_watch", {**parse_link_watch(lw_text), "cron_refs": refs})
+        except (RuntimeError, OSError) as e:
+            self.j.append("collector.error", {"op": "network.extra", "error": str(e)[:200]})
         units = ro_op("units").split()
         self.write("services", dict(zip(UNITS, units)))
         sysctl = parse_sysctl(ro_op("sysctl"))

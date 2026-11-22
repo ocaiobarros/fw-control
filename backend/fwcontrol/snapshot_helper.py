@@ -31,7 +31,8 @@ OPS = {
     "conntrack.list": ["conntrack", "-L", "-o", "extended"],
     "bpf.net": ["bpftool", "-j", "net", "show"],
     "units": ["systemctl", "is-active", "inframais-rede.service", "tailscaled.service", "openvpn-server@infra.service",
-              "unbound.service", "caddy.service", "fail2ban.service", "nftables.service", "ufw.service"],
+              "unbound.service", "caddy.service", "fail2ban.service", "nftables.service", "ufw.service",
+              "link-watch-inframais.service"],
     "sysctl": ["sysctl", "net.ipv4.ip_forward", "net.ipv6.conf.all.forwarding", "net.netfilter.nf_conntrack_max",
                "net.netfilter.nf_conntrack_count", "net.ipv4.conf.all.rp_filter",
                "net.netfilter.nf_conntrack_udp_timeout", "net.netfilter.nf_conntrack_udp_timeout_stream",
@@ -42,6 +43,7 @@ OPS = {
     "openvpn.index": ["cat", "/etc/openvpn/infra-pki/index.txt"],
     # metadados PÚBLICOS (sempre -noout; nunca chave privada). Config do servidor é sanitizada no coletor (allowlist).
     "openvpn.conf": ["cat", "/etc/openvpn/server/infra.conf"],
+    "listeners.udp": ["ss", "-Hlun"],
     "openvpn.ca": ["openssl", "x509", "-in", "/etc/openvpn/infra-pki/ca.crt", "-noout", "-text", "-fingerprint", "-sha256"],
     "openvpn.crl": ["openssl", "crl", "-in", "/etc/openvpn/server/infra-crl.pem", "-noout", "-text"],
     "modules": ["cat", "/proc/modules"],

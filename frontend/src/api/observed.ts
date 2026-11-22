@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type {
   AsnRow, ComplianceObs, Drift, GeoRow, NetworkOwnership, Observed, ObservedInterface, ObservedNat, ObservedRoutes, ObservedRuleset,
-  ObservedVpn, Ownership, FirewallView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
+  ObservedVpn, Ownership, FirewallView, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
 } from './types';
 
 const live = { refetchInterval: 10_000 };
@@ -35,3 +35,4 @@ export const useVpnDryRun = () =>
   useMutation({ mutationFn: (body: { action: 'create' | 'revoke'; name: string }) => api<VpnDryRun>('/vpn/dry-run', { method: 'POST', body }) });
 
 export const useFirewallView = () => useQuery({ queryKey: ['obs', 'firewall'], queryFn: () => api<FirewallView>('/observed/firewall'), refetchInterval: 30_000, staleTime: 20_000 });
+export const useNetworkView = () => useQuery({ queryKey: ['obs', 'network'], queryFn: () => api<NetworkView>('/observed/network'), refetchInterval: 30_000 });
