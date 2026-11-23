@@ -38,7 +38,7 @@ const L = {
   Forensics: lazy(() => import('./features/audit/ForensicsPage')),
   Compliance: lazy(() => import('./features/system/AdminObserved').then((m) => ({ default: m.ComplianceObservedPage }))),
   Approvals: lazy(() => import('./features/approvals/ApprovalsPage')),
-  History: lazy(() => import('./features/config-history/HistoryPage')),
+  History: lazy(() => import('./features/config-history/ObservedHistoryPage')),
   Users: lazy(() => import('./features/users/UsersPage')),
   Audit: lazy(() => import('./features/audit/AuditPage')),
   System: lazy(() => import('./features/system/AdminObserved').then((m) => ({ default: m.SystemObservedPage }))),

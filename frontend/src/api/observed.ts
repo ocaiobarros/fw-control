@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, saveBlob } from '../lib/api';
 import type {
   AsnRow, ComplianceObs, Drift, GeoRow, NetworkOwnership, Observed, ObservedInterface, ObservedNat, ObservedRoutes, ObservedRuleset,
-  ObservedVpn, Ownership, NfWritersView, CollectorErrorGroup, DriftView, LdapConfig, LdapConfigView, LdapTest, ProtectionView, QosView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
+  ObservedVpn, Ownership, NfWritersView, DriftDiff, CollectorErrorGroup, DriftView, LdapConfig, LdapConfigView, LdapTest, ProtectionView, QosView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
 } from './types';
 
 const live = { refetchInterval: 10_000 };
@@ -84,3 +84,10 @@ export const useAcceptStatus = (scope: 'ruleset' | 'routing', enabled: boolean) 
 export interface TrafficAll { hours: number; bucket_s: number; interfaces: Record<string, { points: { t: number; rx: number | null; tx: number | null }[]; rx_peak: number; tx_peak: number; rx_bytes_est: number; tx_bytes_est: number; coverage: number }> }
 export const useTrafficAll = (hours: number) =>
   useQuery({ queryKey: ['history', 'all', hours], queryFn: () => api<TrafficAll>('/history/traffic/all', { query: { hours } }), refetchInterval: hours <= 1 ? 30_000 : 120_000, placeholderData: (p) => p });
+
+export interface VersionItem { ts: string; hash: string; file: string; bytes: number; lines: number; rules: number; note: string | null; current: boolean; baseline: boolean;
+  writers: { exe: string | null; parent_exe: string | null; launched_by: string | null; login_user: string | null; changes: number; tables: string[] }[] }
+export const useVersions = (scope: 'ruleset' | 'routing') =>
+  useQuery({ queryKey: ['history', 'versions', scope], queryFn: () => api<{ items: VersionItem[]; note: string; kernel_audit_available: boolean }>('/history/versions', { query: { scope } }), refetchInterval: 60_000 });
+export const useVersionDiff = (scope: 'ruleset' | 'routing', a: string | null, b: string | null) =>
+  useQuery({ queryKey: ['history', 'diff', scope, a, b], queryFn: () => api<{ diff: DriftDiff; identical: boolean; summary: Record<string, number> }>('/history/versions/diff', { query: { scope, a: a!, b: b! } }), enabled: !!a && !!b && a !== b });

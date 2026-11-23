@@ -137,6 +137,16 @@ class Collector:
         self.prev_links = {}
         self.prev_ts = None
 
+    def _save_version(self, scope: str, tracker, text: str):
+        from .versions import VersionStore
+        try:
+            vs = VersionStore(self.dir, scope)
+            if not vs.index() and tracker.baseline_text and tracker.baseline_hash != hashlib.sha256(text.encode()).hexdigest():
+                vs.save(tracker.baseline_text, "0000-00-00T00:00:00Z", note="baseline aceita (anterior ao histórico de versões)")
+            vs.save(text, timeutil.iso(), protect=tracker.baseline_hash)
+        except OSError as e:
+            self.j.append("collector.error", {"op": f"versions.{scope}", "error": str(e)[:200]})
+
     def _apply_baseline_request(self, tracker, scope: str):
         """Pedido de 'aceitar nova baseline' deixado pela API (arquivo em observed/requests). Aplicado aqui porque o
         coletor é o dono do estado do drift. Resultado gravado para a API/UI; o pedido é sempre consumido."""
@@ -181,6 +191,7 @@ class Collector:
         for ev in self.tracker.observe(stateless, timeutil.iso(), services):
             self.j.append(ev["kind"], ev["data"])
         self._apply_baseline_request(self.tracker, "ruleset")
+        self._save_version("ruleset", self.tracker, stateless)
         h = hashlib.sha256(stateless.encode()).hexdigest()
         self.write("drift_state", self.tracker.to_state())
         self.write("drift", {**self.tracker.state_summary(h), "current_sha256": h})
@@ -204,6 +215,7 @@ class Collector:
         for ev in self.rtracker.observe(text, timeutil.iso(), services):
             self.j.append(ev["kind"], ev["data"])
         self._apply_baseline_request(self.rtracker, "routing")
+        self._save_version("routing", self.rtracker, text)
         self.write("drift_routes_state", self.rtracker.to_state())
 
     def write(self, name, obj):

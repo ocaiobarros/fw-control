@@ -251,3 +251,9 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 - Dashboard: números e mini-gráficos preenchidos pelo histórico da última hora até o stream ao vivo conectar (nunca vazio ao abrir).
 - Geo/ASN: estado vazio explicativo (por que, o que é preciso, passos do runbook, atalho para Top Talkers). Ativação depende de aprovação do
   owner para trazer o dataset público ip2asn (iptoasn.com, PDDL) — integração externa.
+
+## Atualização 0.1.30 (23/11/2026)
+- Histórico: versões OBSERVADAS do firewall (ruleset sem contadores) e das rotas — uma por mudança real de hash, gravadas pelo coletor
+  (observed/versions, máx. 200 versões/30 MB, baseline preservada na poda); comparação A×B por objeto (mesmo diff dos incidentes);
+  autoria por versão = eventos NETFILTER_CFG do kernel entre a versão anterior e a atual (netns isolado excluído); download do texto (auditado).
+  Aba "Candidatos" mantém o histórico do modelo candidato.
