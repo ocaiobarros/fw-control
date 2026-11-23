@@ -87,6 +87,34 @@ class SQLiteHistory(AnalyticsRepository):
                              (ifname, since))
         return [dict(zip(("ts", "rx_bps", "tx_bps", "rx_pps", "tx_pps"), r)) for r in cur]
 
+    RANGES = {1: 60, 6: 300, 24: 600, 168: 3600}     # horas → tamanho do balde (s): 60/72/144/168 pontos
+
+    def traffic_history(self, hours: int, ifname=None) -> dict:
+        """Série agregada por balde: média e pico de RX/TX (bps). Sem amostra no balde = ponto nulo (lacuna), nunca 0.
+        'Todas' = soma das interfaces (exceto lo) por instante de coleta, igual ao gráfico ao vivo."""
+        bucket = self.RANGES.get(hours)
+        if bucket is None:
+            raise ValueError("hours ∈ {1, 6, 24, 168}")
+        now = int(timeutil.now().timestamp())
+        start = now - hours * 3600
+        since = timeutil.iso(timeutil.now() - __import__("datetime").timedelta(hours=hours))
+        where, args = ("ifname=?", [ifname]) if ifname else ("ifname!='lo'", [])
+        rows = self.c.execute(f"""SELECT CAST(strftime('%s', ts) AS INTEGER) / ? AS b, AVG(rx), AVG(tx), MAX(rx), MAX(tx), COUNT(*)
+            FROM (SELECT ts, SUM(rx_bps) rx, SUM(tx_bps) tx FROM interface_sample WHERE ts >= ? AND {where} GROUP BY ts)
+            GROUP BY b ORDER BY b""", [bucket, since, *args]).fetchall()
+        by = {r[0]: r for r in rows}
+        pts = []
+        for b in range(start // bucket, now // bucket + 1):
+            r = by.get(b)
+            pts.append({"t": b * bucket * 1000, "rx": r and r[1], "tx": r and r[2], "rx_peak": r and r[3], "tx_peak": r and r[4],
+                        "samples": r[5] if r else 0})
+        oldest = self.c.execute("SELECT MIN(ts) FROM interface_sample").fetchone()[0]
+        ct = self.c.execute("""SELECT CAST(strftime('%s', ts) AS INTEGER) / ? AS b, AVG(count), MAX(count) FROM conntrack_sample
+            WHERE ts >= ? GROUP BY b ORDER BY b""", (bucket, since)).fetchall()
+        return {"hours": hours, "bucket_s": bucket, "ifname": ifname, "points": pts, "oldest_sample": oldest,
+                "conntrack": [{"t": r[0] * bucket * 1000, "avg": r[1], "peak": r[2]} for r in ct],
+                "retention_days": self.RETENTION_DAYS}
+
     def events(self, limit=200):
         import json
         return [{"ts": r[0], "kind": r[1], "data": json.loads(r[2])} for r in

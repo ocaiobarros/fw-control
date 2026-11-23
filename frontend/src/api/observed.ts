@@ -69,3 +69,14 @@ export interface VpnHistSession { user: string; real_ip: string; real: string; v
 export interface VpnHistory { collected_at: string | null; since_hours: number; sessions: VpnHistSession[]; total_sessions: number; users: { user: string; sessions: number; seconds: number; last_start_us: number; ips: string[] }[]; rejected: { ts_us: number; user: string | null; real: string; reason: string }[]; first_event_us: number | null; reconciled_with_status: boolean; note: string }
 export const useVpnHistory = (since_hours: number, user: string) =>
   useQuery({ queryKey: ['vpn', 'history', since_hours, user], queryFn: () => api<VpnHistory>('/vpn/history', { query: { since_hours, user: user || undefined, limit: 2000 } }), staleTime: 60_000, placeholderData: (p) => p });
+
+export interface TrafficHistory { hours: number; bucket_s: number; ifname: string | null; oldest_sample: string | null; retention_days: number;
+  points: { t: number; rx: number | null; tx: number | null; rx_peak: number | null; tx_peak: number | null; samples: number }[]; conntrack: { t: number; avg: number; peak: number }[] }
+export const useTrafficHistory = (hours: number, iface: string | null, enabled: boolean) =>
+  useQuery({ queryKey: ['history', 'traffic', hours, iface], queryFn: () => api<TrafficHistory>('/history/traffic', { query: { hours, iface: iface ?? undefined } }),
+    enabled, refetchInterval: enabled ? (hours <= 1 ? 30_000 : 120_000) : false, placeholderData: (p) => p });
+
+export const useAcceptBaseline = () =>
+  useMutation({ mutationFn: (b: { scope: 'ruleset' | 'routing'; expected_hash: string; reason: string }) => api<{ accepted: string; request_id: string }>('/observed/drift/accept', { method: 'POST', body: b }) });
+export const useAcceptStatus = (scope: 'ruleset' | 'routing', enabled: boolean) =>
+  useQuery({ queryKey: ['obs', 'drift', 'accept', scope], queryFn: () => api<{ pending: boolean; last_result: { ok: boolean; error?: string; groups_accepted?: number; by?: string; request_id?: string } | null }>(`/observed/drift/accept/${scope}`), enabled, refetchInterval: enabled ? 5_000 : false });

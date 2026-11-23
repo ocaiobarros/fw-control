@@ -310,9 +310,9 @@ export interface DriftDiff { added_objects: string[]; removed_objects: string[];
 export interface DriftGroup {
   id: string; kind: 'change' | 'baseline'; scope: 'ruleset' | 'routing'; classification: 'EXPECTED_CHANGE' | 'UNEXPECTED_CHANGE' | 'UNKNOWN_ORIGIN';
   managers: string[]; tables: string[]; reason: string; diff: DriftDiff | null; before_hash: string; after_hash: string;
-  first_seen: string; last_seen: string; occurrences: number; status: 'OPEN' | 'RESOLVED'; resolved_at?: string;
+  first_seen: string; last_seen: string; occurrences: number; status: 'OPEN' | 'RESOLVED' | 'ACCEPTED'; resolved_at?: string; accepted_at?: string; accepted_by?: string; accepted_reason?: string;
 }
-export interface DriftView { state: string; current_sha256?: string; baseline_sha256?: string; baseline_has_text?: boolean; groups: DriftGroup[]; legacy_hash_only_events: { count: number; first: string | null; last: string | null; note: string } }
+export interface DriftView { state: string; current_sha256?: string; baseline_sha256?: string; baseline_has_text?: boolean; groups: DriftGroup[]; current?: Record<'ruleset' | 'routing', string | null>; baseline?: Record<'ruleset' | 'routing', string | null>; legacy_hash_only_events: { count: number; first: string | null; last: string | null; note: string } }
 export interface CollectorErrorGroup { op: string; error: string; count: number; first: string; last: string; status: 'ACTIVE' | 'RESOLVED' | 'UNKNOWN'; explanation: string }
 export interface HostLogEntry { ts_us: number; cursor: string; unit: string; ident: string; priority: number; severity: string; boot: string; pid: string | null; message: string }
 export interface HostLogPage { items: HostLogEntry[]; scanned: number; truncated: boolean; next_before_us: number | null; limits: { max_limit: number; max_scan: number; timeout_s: number; ring_bytes: number } }

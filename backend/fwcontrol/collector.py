@@ -137,6 +137,27 @@ class Collector:
         self.prev_links = {}
         self.prev_ts = None
 
+    def _apply_baseline_request(self, tracker, scope: str):
+        """Pedido de 'aceitar nova baseline' deixado pela API (arquivo em observed/requests). Aplicado aqui porque o
+        coletor é o dono do estado do drift. Resultado gravado para a API/UI; o pedido é sempre consumido."""
+        rp = os.path.join(self.dir, "requests", f"baseline_accept_{scope}.json")
+        if not os.path.exists(rp):
+            return
+        try:
+            with open(rp) as f:
+                req = json.load(f)
+            res = tracker.accept(str(req.get("expected_hash")), str(req.get("by"))[:64], str(req.get("reason"))[:200], timeutil.iso())
+        except (OSError, ValueError) as e:
+            res, req = {"ok": False, "error": f"pedido inválido: {e}"[:200]}, {}
+        finally:
+            try:
+                os.remove(rp)
+            except OSError:
+                pass
+        res = {**res, "scope": scope, "request_id": req.get("id"), "by": req.get("by"), "applied_at": timeutil.iso()}
+        self.write(f"baseline_accept_result_{scope}", res)
+        self.j.append("config.baseline.accepted" if res.get("ok") else "config.baseline.rejected", res)
+
     def _drift(self, stateless: str):
         """Drift deduplicado com diff e atribuição (fwcontrol.drift). Publica evento só em mudança real."""
         from .drift import DriftTracker
@@ -159,6 +180,7 @@ class Collector:
                 services = json.load(f)["data"]
         for ev in self.tracker.observe(stateless, timeutil.iso(), services):
             self.j.append(ev["kind"], ev["data"])
+        self._apply_baseline_request(self.tracker, "ruleset")
         h = hashlib.sha256(stateless.encode()).hexdigest()
         self.write("drift_state", self.tracker.to_state())
         self.write("drift", {**self.tracker.state_summary(h), "current_sha256": h})
@@ -181,6 +203,7 @@ class Collector:
                 services = json.load(f)["data"]
         for ev in self.rtracker.observe(text, timeutil.iso(), services):
             self.j.append(ev["kind"], ev["data"])
+        self._apply_baseline_request(self.rtracker, "routing")
         self.write("drift_routes_state", self.rtracker.to_state())
 
     def write(self, name, obj):

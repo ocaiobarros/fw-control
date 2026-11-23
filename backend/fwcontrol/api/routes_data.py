@@ -352,6 +352,16 @@ def register(app, st, ready, perm):
                 "dormant": ["nftables.service (/etc/nftables.conf com flush ruleset)", "ufw.service (ENABLED=no)",
                             "atualiza-ip-publico.sh (mooo_nat inexistente)", "link-watch-inframais.sh (não agendado)"]}
 
+    @app.get("/api/v1/history/traffic")
+    def history_traffic(hours: int = 1, iface: Optional[str] = None, ctx: Ctx = Depends(perm("network.read"))):
+        """Histórico de tráfego (até 7 dias, retenção do history.db) agregado em baldes: média e pico."""
+        if iface is not None and not __import__("re").match(r"^[A-Za-z0-9._@-]{1,15}$", iface):
+            raise Problem(422, "VALIDATION", "interface inválida")
+        try:
+            return {"source": "OBSERVED", **st.history.traffic_history(hours, iface)}
+        except ValueError as e:
+            raise Problem(422, "VALIDATION", str(e))
+
     @app.get("/api/v1/observed/writers")
     def writers(ctx: Ctx = Depends(perm("policy.read"))):
         """Quem escreve no netfilter, por PROCESSO (NETFILTER_CFG do kernel via auditd) + sockets netlink-netfilter abertos.
@@ -385,7 +395,9 @@ def register(app, st, ready, perm):
                 groups.append({**g, "scope": g.get("scope") or ("routing" if name == "drift_routes_state" else "ruleset")})
         groups.sort(key=lambda g: g.get("last_seen") or "", reverse=True)
         legacy = [e for e in st.history.events(2000) if e["kind"] == "config.drift" and "current" in e["data"]]
-        return {"source": "OBSERVED", "collected_at": o.collected_at("drift"), **d, "groups": groups,
+        current = {sc: (o.data(n) or {}).get("last_hash") for sc, n in (("ruleset", "drift_state"), ("routing", "drift_routes_state"))}
+        baseline = {sc: (o.data(n) or {}).get("baseline_hash") for sc, n in (("ruleset", "drift_state"), ("routing", "drift_routes_state"))}
+        return {"source": "OBSERVED", "collected_at": o.collected_at("drift"), **d, "groups": groups, "current": current, "baseline": baseline,
                 "legacy_hash_only_events": {"count": len(legacy), "first": legacy[-1]["ts"] if legacy else None, "last": legacy[0]["ts"] if legacy else None,
                                             "note": "eventos anteriores ao motor de drift (≤ 0.1.11): só hash, sem diff; repetidos a cada ciclo"}}
 

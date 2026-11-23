@@ -202,6 +202,22 @@ class DriftTracker:
                 del self.groups[k]
         return events
 
+    def accept(self, expected_hash: str, by: str, reason: str, now: str) -> dict:
+        """Aceita o estado ATUAL como nova baseline — só se ele ainda for exatamente o hash que o operador revisou.
+        Não toca o firewall: muda apenas a referência do produto. Grupos abertos do escopo viram ACCEPTED (com autor)."""
+        if self.last_hash is None or self.last_text is None:
+            return {"ok": False, "error": "estado atual ainda não observado"}
+        if expected_hash != self.last_hash:
+            return {"ok": False, "error": "o firewall mudou depois da revisão (hash diferente); revise de novo", "current": self.last_hash}
+        prev = self.baseline_hash
+        self.baseline_hash, self.baseline_text = self.last_hash, self.last_text
+        n = 0
+        for g in self.groups.values():
+            if g.get("status") == "OPEN":
+                g.update({"status": "ACCEPTED", "accepted_at": now, "accepted_by": by, "accepted_reason": reason})
+                n += 1
+        return {"ok": True, "previous_baseline": prev, "baseline": self.baseline_hash, "groups_accepted": n}
+
     def state_summary(self, current_hash: str) -> dict:
         return {"state": "IN_SYNC" if current_hash == self.baseline_hash else "DRIFT_DETECTED", "current_sha256": current_hash,
                 "baseline_sha256": self.baseline_hash, "baseline_has_text": self.baseline_text is not None}

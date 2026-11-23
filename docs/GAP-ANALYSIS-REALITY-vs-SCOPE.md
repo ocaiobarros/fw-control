@@ -238,3 +238,9 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 - VPN → Logs: histórico de conexões por usuário (journald 90 d via op fixa `journal.openvpn.history`), reconciliado com o status atual;
   nova conexão do mesmo certificado encerra a anterior (sem duplicate-cn) → 295 sessões, 0 com fim desconhecido; CSV; log ao vivo do servidor.
 - Interfaces: velocidade/duplex reais do sysfs (físicas; VLAN herda da mãe; túneis = virtual; sem cabo = "sem link").
+
+## Atualização 0.1.26 (23/11/2026)
+- Dashboard: histórico de tráfego 1h/6h/24h/7d (history.db, retenção 7 d) — média por balde + pico tracejado; lacuna = sem coleta (nunca 0);
+  abre em 1h (tela nunca vazia). API GET /api/v1/history/traffic.
+- Incidentes: "Aceitar como nova baseline" — ação do PRODUTO (não altera firewall): config.approve + reautenticação + motivo; vinculada ao
+  hash revisado; aplicada pelo coletor só se o estado atual ainda for o mesmo hash (senão recusa); grupos viram ACCEPTED com autor/motivo; auditada.

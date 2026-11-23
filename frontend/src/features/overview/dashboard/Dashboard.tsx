@@ -14,7 +14,7 @@ import {
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useInterfaces, useObservedVpn, useTop } from '../../../api/observed';
+import { useInterfaces, useObservedVpn, useTop, useTrafficHistory } from '../../../api/observed';
 import { useHealth, useResources, useTimeline } from '../../../api/system';
 import type { ObservedInterface } from '../../../api/types';
 import { useAuth } from '../../../auth/AuthContext';
@@ -241,19 +241,27 @@ function Findings({ items, loading }: { items: Finding[]; loading: boolean }) {
 
 /* ------------------------------------------------------------------ MESO: tráfego ao vivo */
 const WINDOWS = [
-  { id: '1m', ms: 60_000, label: '1m' },
-  { id: '5m', ms: 5 * 60_000, label: '5m' },
+  { id: '1m', ms: 60_000, label: '1m', hours: 0 },
+  { id: '5m', ms: 5 * 60_000, label: '5m', hours: 0 },
+  { id: '1h', ms: 3_600_000, label: '1h', hours: 1 },
+  { id: '6h', ms: 6 * 3_600_000, label: '6h', hours: 6 },
+  { id: '24h', ms: 24 * 3_600_000, label: '24h', hours: 24 },
+  { id: '7d', ms: 7 * 24 * 3_600_000, label: '7d', hours: 168 },
 ] as const;
 
 function LiveTraffic({ history }: { history: ReturnType<typeof useLive>['history'] }) {
-  const [win, setWin] = useState<(typeof WINDOWS)[number]['id']>('5m');
+  const [win, setWin] = useState<(typeof WINDOWS)[number]['id']>('1h');   // abre com histórico (nunca vazio); 1m/5m = ao vivo
   const [iface, setIface] = useState<string | null>(null);
   const ifaces = useMemo(() => {
     const last = [...history].reverse().find((s) => s.rates);
     return last?.rates ? Object.keys(last.rates).filter((n) => n !== 'lo').sort() : [];
   }, [history]);
-  const ms = WINDOWS.find((w) => w.id === win)!.ms;
-  const pts = useMemo(() => trafficSeries(history, iface, ms), [history, iface, ms]);
+  const w = WINDOWS.find((x) => x.id === win)!;
+  const ms = w.ms;
+  const hist = useTrafficHistory(w.hours || 1, iface, w.hours > 0);
+  const livePts = useMemo(() => trafficSeries(history, iface, ms), [history, iface, ms]);
+  const histPts = w.hours > 0 ? hist.data?.points ?? [] : [];
+  const pts = w.hours > 0 ? histPts : livePts;
   const option = useMemo<EOption>(() => {
     const b = baseOption() as Record<string, unknown>;
     const rx = cssVar('--chart-rx');
@@ -269,13 +277,17 @@ function LiveTraffic({ history }: { history: ReturnType<typeof useLive>['history
       series: [
         { name: 'RX', type: 'line', showSymbol: false, smooth: 0.25, connectNulls: false, sampling: 'lttb', lineStyle: { width: 1.6, color: rx }, itemStyle: { color: rx }, areaStyle: { color: area(rx) }, data: pts.map((p) => [p.t, p.rx]) },
         { name: 'TX', type: 'line', showSymbol: false, smooth: 0.25, connectNulls: false, sampling: 'lttb', lineStyle: { width: 1.4, color: tx }, itemStyle: { color: tx }, areaStyle: { color: area(tx) }, data: pts.map((p) => [p.t, p.tx]) },
+        ...(histPts.length ? [
+          { name: 'RX pico', type: 'line', showSymbol: false, connectNulls: false, lineStyle: { width: 1, type: 'dashed', color: rx, opacity: 0.55 }, itemStyle: { color: rx }, data: histPts.map((p) => [p.t, p.rx_peak]) },
+          { name: 'TX pico', type: 'line', showSymbol: false, connectNulls: false, lineStyle: { width: 1, type: 'dashed', color: tx, opacity: 0.55 }, itemStyle: { color: tx }, data: histPts.map((p) => [p.t, p.tx_peak]) },
+        ] : []),
       ],
     };
-  }, [pts]);
+  }, [pts, histPts]);
   const has = pts.some((p) => p.rx != null || p.tx != null);
   return (
     <Panel
-      title="Tráfego ao vivo"
+      title={w.hours ? `Tráfego — últimas ${w.label}` : 'Tráfego ao vivo'}
       icon={Radio}
       right={
         <div className="flex items-center gap-2">
@@ -295,11 +307,6 @@ function LiveTraffic({ history }: { history: ReturnType<typeof useLive>['history
                 {w.label}
               </button>
             ))}
-            {['1h', '24h'].map((l) => (
-              <Tip key={l} content="Histórico longo ainda não é exposto pela API (apenas o stream ao vivo, ~5 min no navegador).">
-                <span className="h-5 cursor-not-allowed px-2 font-mono text-[10.5px] leading-5 text-fg-tertiary opacity-60">{l}</span>
-              </Tip>
-            ))}
           </div>
           <span className="flex items-center gap-2 font-mono text-[10.5px]">
             <span className="flex items-center gap-1 text-allow"><i className="h-0.5 w-3 bg-allow" />RX</span>
@@ -308,10 +315,12 @@ function LiveTraffic({ history }: { history: ReturnType<typeof useLive>['history
         </div>
       }
     >
+      {w.hours > 0 && hist.data && <p className="m-0 mb-1 font-mono text-[10.5px] text-fg-tertiary">média por {hist.data.bucket_s >= 3600 ? `${hist.data.bucket_s / 3600} h` : `${hist.data.bucket_s / 60} min`} (linha cheia) · pico no intervalo (tracejada) · lacunas = sem coleta{!iface ? ' · todas = soma das interfaces' : ''}</p>}
       {has ? (
         <EChart option={option} height={236} ariaLabel={`Tráfego RX/TX ${iface ?? 'todas as interfaces'}, janela ${win}`} />
       ) : (
-        <EmptyHint icon={Radio} title="Aguardando amostras ao vivo" why="O gráfico usa apenas taxas medidas pelo coletor; nenhuma amostra chegou nesta janela." next="Verifique a dimensão Observability na faixa de saúde." />
+        w.hours > 0 && hist.isLoading ? <Shimmer className="h-[236px]" /> :
+        <EmptyHint icon={Radio} title={w.hours ? 'Sem amostras no histórico desta janela' : 'Aguardando amostras ao vivo'} why={w.hours ? `O histórico guarda ${hist.data?.retention_days ?? 7} dias; a amostra mais antiga é de ${hist.data?.oldest_sample ? new Date(hist.data.oldest_sample).toLocaleString('pt-BR') : 'N/A'}.` : 'O gráfico usa apenas taxas medidas pelo coletor; nenhuma amostra chegou nesta janela.'} next="Verifique a dimensão Observability na faixa de saúde." />
       )}
     </Panel>
   );

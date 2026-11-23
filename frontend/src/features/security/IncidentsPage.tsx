@@ -3,14 +3,15 @@
  * Mudanças esperadas (gerenciador dinâmico ativo) aparecem separadas e não viram incidente.
  */
 import * as Dialog from '@radix-ui/react-dialog';
-import { AlertOctagon, AlertTriangle, CheckCircle2, Flag, History, Info, X, type LucideIcon } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, CheckCheck, CheckCircle2, Flag, History, Info, X, type LucideIcon } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { useMemo, useState, type ReactNode } from 'react';
-import { useCollectorErrors, useDriftView } from '../../api/observed';
-import type { CollectorErrorGroup, DriftGroup } from '../../api/types';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useAcceptBaseline, useAcceptStatus, useCollectorErrors, useDriftView } from '../../api/observed';
+import type { CollectorErrorGroup, DriftGroup, DriftView } from '../../api/types';
 import { ErrorState } from '../../design-system';
 import { ago, when } from '../../lib/format';
-import { cn, SemBadge, Shimmer, StatusDot, Tip, type Sem } from '../../ui/primitives';
+import { cn, SemBadge, Shimmer, StatusDot, type Sem } from '../../ui/primitives';
 import { DiffView } from './incidents/DiffView';
 
 const CLS_SEM: Record<string, Sem> = { UNEXPECTED_CHANGE: 'drop', UNKNOWN_ORIGIN: 'alert', EXPECTED_CHANGE: 'allow' };
@@ -72,7 +73,7 @@ export default function IncidentsPage() {
           <div><div className="text-[13px] font-medium text-fg-strong">Nenhum incidente neste filtro</div><div className="text-[12px] text-fg-secondary">Nenhuma mudança inesperada/sem origem e nenhum erro ativo do coletor.</div></div>
         </div>
       )}
-      <IncidentDrawer it={sel} onClose={() => setSel(null)} />
+      <IncidentDrawer it={sel} onClose={() => setSel(null)} current={d.data?.current} />
     </div>
   );
 }
@@ -93,7 +94,7 @@ function Card({ sem, icon: Icon, title, badges, meta, onOpen, children }: { sem:
 }
 
 function DriftCard({ g, onOpen }: { g: DriftGroup; onOpen: () => void }) {
-  const sem = g.status === 'RESOLVED' ? 'unknown' : CLS_SEM[g.classification];
+  const sem = g.status !== 'OPEN' ? 'unknown' : CLS_SEM[g.classification];
   const n = g.diff ? g.diff.added_rules.length + g.diff.removed_rules.length + g.diff.reordered_objects.length + g.diff.added_objects.length + g.diff.removed_objects.length : null;
   return (
     <Card sem={sem} icon={g.classification === 'UNEXPECTED_CHANGE' ? AlertOctagon : g.classification === 'UNKNOWN_ORIGIN' ? AlertTriangle : Info}
@@ -121,7 +122,38 @@ function CollectorCard({ e, onOpen }: { e: CollectorErrorGroup; onOpen: () => vo
   );
 }
 
-function IncidentDrawer({ it, onClose }: { it: Item | null; onClose: () => void }) {
+function AcceptBaseline({ g, current }: { g: DriftGroup; current: string | null }) {
+  const [reason, setReason] = useState('');
+  const [rid, setRid] = useState<string | null>(null);
+  const m = useAcceptBaseline();
+  const s = useAcceptStatus(g.scope, !!rid);
+  const qc = useQueryClient();
+  const res = s.data && !s.data.pending && s.data.last_result?.request_id === rid ? s.data.last_result : null;
+  useEffect(() => { if (res) void qc.invalidateQueries({ queryKey: ['obs', 'drift'] }); }, [res, qc]);
+  if (g.status === 'ACCEPTED') return <p className="m-0 rounded-md p-2 text-[12px] text-fg-secondary" style={{ background: 'var(--allow-bg)' }}>Aceito como baseline por <b className="text-fg-strong">{g.accepted_by}</b> em {when(g.accepted_at ?? null)} — “{g.accepted_reason}”.</p>;
+  if (g.status !== 'OPEN') return null;
+  if (!current || g.after_hash !== current) return <p className="m-0 text-[11.5px] text-fg-tertiary">Aceitar como baseline só é possível no grupo que corresponde ao estado ATUAL do {g.scope === 'routing' ? 'roteamento' : 'firewall'} (este é um estado anterior).</p>;
+  return (
+    <section className="space-y-2 rounded-md p-3 shadow-[inset_0_0_0_1px_var(--border-subtle)]">
+      <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-fg-strong"><CheckCheck className="size-4 text-allow" /> Aceitar o estado atual como nova baseline</h3>
+      <p className="m-0 text-[12px] text-fg-secondary">Use quando esta mudança foi autorizada (ex.: CHG aprovado). <b>Não altera o firewall</b> — só passa a considerar este estado como o normal; os alertas deste escopo são encerrados como ACEITOS, com seu nome e motivo na auditoria. Se o {g.scope === 'routing' ? 'roteamento' : 'firewall'} mudar antes de aplicar, o pedido é recusado.</p>
+      {res ? (
+        <p className={cn('m-0 rounded-md p-2 text-[12px]', res.ok ? 'text-allow' : 'text-drop')} style={{ background: res.ok ? 'var(--allow-bg)' : 'var(--drop-bg)' }}>{res.ok ? `Baseline atualizada: ${res.groups_accepted ?? 0} alerta(s) encerrado(s) como aceitos.` : `Recusado: ${res.error}`}</p>
+      ) : rid ? (
+        <p className="m-0 flex items-center gap-2 text-[12px] text-fg-secondary"><StatusDot sem="inspect" live /> Aguardando o coletor aplicar (até ~60 s)…</p>
+      ) : (
+        <>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motivo (ex.: CHG-003 VPN com AD aprovado pelo owner)" className="h-8 w-full rounded-md bg-surface-2 px-2 text-[12.5px] shadow-[inset_0_0_0_1px_var(--border-subtle)] outline-none" />
+          {m.error && <ErrorState error={m.error} what="aceitar a baseline" />}
+          <button type="button" disabled={reason.trim().length < 5 || m.isPending} onClick={() => m.mutate({ scope: g.scope, expected_hash: g.after_hash, reason: reason.trim() }, { onSuccess: (r) => setRid(r.request_id) })}
+            className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-[12.5px] font-medium text-[var(--fg-on-accent)] disabled:opacity-50"><CheckCheck className="size-3.5" /> {m.isPending ? 'Enviando…' : 'Aceitar como nova baseline'}</button>
+        </>
+      )}
+    </section>
+  );
+}
+
+function IncidentDrawer({ it, onClose, current }: { it: Item | null; onClose: () => void; current?: DriftView['current'] }) {
   const [mode, setMode] = useState<'unified' | 'split'>('unified');
   return (
     <Dialog.Root open={!!it} onOpenChange={(o) => !o && onClose()}>
@@ -150,7 +182,7 @@ function IncidentDrawer({ it, onClose }: { it: Item | null; onClose: () => void 
                     {(['unified', 'split'] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={cn('h-6 rounded px-2 font-mono text-[10.5px]', mode === m ? 'bg-surface-3 text-fg-strong' : 'text-fg-tertiary')}>{m === 'unified' ? 'unificado' : 'lado a lado'}</button>)}
                   </div>
                   <DiffView diff={it.g.diff} mode={mode} />
-                  <Tip content="Aceitar nova baseline será uma ação auditada (ainda não disponível nesta fase)."><span className="inline-block text-[11.5px] text-fg-tertiary">Aceitar como nova baseline: indisponível nesta fase.</span></Tip>
+                  <AcceptBaseline g={it.g} current={current?.[it.g.scope] ?? null} />
                 </>
               ) : (
                 <>
