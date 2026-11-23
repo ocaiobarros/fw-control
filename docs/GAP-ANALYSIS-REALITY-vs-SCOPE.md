@@ -232,3 +232,9 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 - Bug pego na validação em produção (0.1.19): o coletor tinha allowlist própria e recusava as ops novas → dados vazios. Corrigido em 0.1.20
   com teste de regressão (test_collector_accepts_every_op_it_calls) que falha no código antigo.
 - Restantes: P3-05/P3-07 (BLOCKED_EXTERNAL: LAB/HS-1).
+
+## Atualização 0.1.24 (23/11/2026)
+- VPN por certificado: criar/revogar/baixar .ovpn pela web (CHG-004, autorizado pelo owner; já usado em produção: GuilhermeEng recriado às 17:16).
+- VPN → Logs: histórico de conexões por usuário (journald 90 d via op fixa `journal.openvpn.history`), reconciliado com o status atual;
+  nova conexão do mesmo certificado encerra a anterior (sem duplicate-cn) → 295 sessões, 0 com fim desconhecido; CSV; log ao vivo do servidor.
+- Interfaces: velocidade/duplex reais do sysfs (físicas; VLAN herda da mãe; túneis = virtual; sem cabo = "sem link").

@@ -60,6 +60,7 @@ class ObservedRepo:
         links = self.data("links", []) or []
         addrs = {a["ifname"]: a for a in (self.data("addresses", []) or [])}
         rates = self.data("rates", {}) or {}
+        speeds = self.data("link_speed", {}) or {}
         out = []
         for l in links:
             name = l.get("ifname")
@@ -79,7 +80,7 @@ class ObservedRepo:
                 "rx_errors": st.get("rx", {}).get("errors"), "tx_errors": st.get("tx", {}).get("errors"),
                 "rx_dropped": st.get("rx", {}).get("dropped"), "tx_dropped": st.get("tx", {}).get("dropped"),
                 "rx_bps": r and r["rx_bps"], "tx_bps": r and r["tx_bps"], "rx_pps": r and r["rx_pps"], "tx_pps": r and r["tx_pps"],
-                "speed_mbps": None, "duplex": None,
+                **_speed(name, kind, l.get("link"), speeds),
             })
         return out
 
@@ -113,3 +114,18 @@ def is_special(ip: str) -> bool:
     except ValueError:
         return True
     return any(a in n for n in (SPECIAL_V4 if a.version == 4 else SPECIAL_V6))
+
+
+def _speed(name, kind, parent, speeds: dict) -> dict:
+    """speed_mbps só quando o kernel mede de verdade: interface física com link, ou VLAN herdando da física-mãe."""
+    if not speeds:
+        return {"speed_mbps": None, "duplex": None, "speed_note": "não coletado"}
+    src = speeds.get(parent) if kind == "vlan" and parent else speeds.get(name)
+    if not src:
+        return {"speed_mbps": None, "duplex": None, "speed_note": "não observado"}
+    if not src.get("physical"):
+        return {"speed_mbps": None, "duplex": None, "speed_note": "virtual (sem velocidade física)"}
+    sp = src.get("speed")
+    if sp is None or sp < 0:
+        return {"speed_mbps": None, "duplex": None, "speed_note": "sem link"}
+    return {"speed_mbps": sp, "duplex": src.get("duplex"), "speed_note": f"herdada de {parent}" if kind == "vlan" else None}

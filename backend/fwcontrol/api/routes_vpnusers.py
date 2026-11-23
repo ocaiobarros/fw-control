@@ -6,13 +6,14 @@ auditadas (sem o conteúdo do perfil). O .ovpn (com chave privada) só trafega n
 from __future__ import annotations
 
 import re
+import time
 from typing import Optional
 
 from fastapi import Depends
-from fastapi.responses import Response
+from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
-from .. import vpn_pki_helper
+from .. import vpn_cert_log, vpn_pki_helper
 from .core import Ctx, Problem
 
 NAME_RE = re.compile(r"^(InfraMais-)?[A-Za-z0-9._-]{2,40}$")
@@ -45,6 +46,20 @@ def _name(name: str) -> str:
 
 
 def register(app, st, perm, reauth):
+    o = st.observed
+
+    def _hist(since_hours: int, user: Optional[str]):
+        ev = o.data("vpn_cert_history")
+        if ev is None:
+            raise Problem(503, "NOT_OBSERVED", "Histórico da VPN ainda não coletado (ciclo de 10 min do coletor)")
+        if user and not NAME_RE.match(user):
+            raise Problem(422, "VALIDATION", "usuário inválido")
+        cn = user if not user or user.startswith("InfraMais-") else f"InfraMais-{user}"
+        st_ = (o.data("openvpn_status") or {}).get("clients")
+        connected = {(c.get("common_name"), c.get("real_address")): c for c in st_} if isinstance(st_, list) else None
+        since_us = int((time.time() - max(1, min(since_hours, 24 * 90)) * 3600) * 1e6)
+        return vpn_cert_log.summarize(ev, since_us, cn, connected), connected is not None
+
     @app.get("/api/v1/vpn/users")
     def vpn_users(ctx: Ctx = Depends(perm("vpn.read"))):
         r = _call({"op": "list"})
@@ -84,3 +99,19 @@ def register(app, st, perm, reauth):
         st.audit.write(ctx.username, "vpn.user.profile.download", "SUCCESS", target=r["cn"], source_ip=ctx.ip, session=ctx.session_id)
         return Response(r["ovpn"].encode(), media_type="application/x-openvpn-profile",
                         headers={"Content-Disposition": f'attachment; filename="{r["cn"]}.ovpn"', "Cache-Control": "no-store"})
+
+    @app.get("/api/v1/vpn/history")
+    def vpn_history(since_hours: int = 24 * 7, user: Optional[str] = None, limit: int = 500, ctx: Ctx = Depends(perm("vpn.read"))):
+        h, reconciled = _hist(since_hours, user)
+        return {"source": "OBSERVED", "collected_at": o.collected_at("vpn_cert_history"), "since_hours": since_hours, "user": user,
+                "sessions": h["sessions"][: max(1, min(limit, 2000))], "total_sessions": len(h["sessions"]), "users": h["users"],
+                "rejected": h["rejected"], "first_event_us": h["first_event_us"], "reconciled_with_status": reconciled,
+                "note": "Fonte: journald do openvpn-server@infra (90 dias). Bytes só existem para sessões abertas (status do servidor); "
+                        "no log não há contadores → N/A. Sessão sem desconexão no log e fora do status = fim não registrado."}
+
+    @app.get("/api/v1/vpn/history.csv")
+    def vpn_history_csv(since_hours: int = 24 * 30, user: Optional[str] = None, ctx: Ctx = Depends(perm("vpn.read"))):
+        h, _ = _hist(since_hours, user)
+        st.audit.write(ctx.username, "vpn.history.report", "SUCCESS", target=user or "*", source_ip=ctx.ip, session=ctx.session_id)
+        return PlainTextResponse(vpn_cert_log.to_csv(h["sessions"]), media_type="text/csv",
+                                 headers={"Content-Disposition": f'attachment; filename="vpn-conexoes-{user or "todos"}.csv"'})

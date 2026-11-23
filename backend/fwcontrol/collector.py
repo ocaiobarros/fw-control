@@ -38,6 +38,31 @@ def parse_sysctl(text: str) -> dict:
     return out
 
 
+def read_link_speeds(base: str = "/sys/class/net") -> dict:
+    """Velocidade/duplex negociados, direto do sysfs (sem privilégio, sem ethtool). Só interfaces físicas (com device/)
+    têm valor confiável; -1 = sem link/desconhecido; virtuais (tun/tailscale) reportam valor nominal → não usado."""
+    out = {}
+    try:
+        names = os.listdir(base)
+    except OSError:
+        return out
+    for n in names:
+        d = os.path.join(base, n)
+        def rd(f):
+            try:
+                with open(os.path.join(d, f)) as fh:
+                    return fh.read().strip()
+            except OSError:
+                return None
+        sp = rd("speed")
+        try:
+            sp = int(sp) if sp is not None else None
+        except ValueError:
+            sp = None
+        out[n] = {"speed": sp, "duplex": rd("duplex"), "physical": os.path.exists(os.path.join(d, "device"))}
+    return out
+
+
 def ro_op(op: str) -> str:
     if op not in OPS and op not in DYNAMIC_OPS:
         raise PermissionError(f"collector refuses unknown op {op}")
@@ -181,6 +206,14 @@ class Collector:
                          ("addresses", "addr"), ("neighbors", "neigh"), ("tc", "tc.qdisc"), ("tc_perif", "tc.perif"), ("bpf", "bpf.net")]:
             self.write(name, self._json(op, []))
         self._route_drift()
+        self.write("link_speed", read_link_speeds())
+        if time.monotonic() - getattr(self, "_last_ovpn_hist", -1e9) >= 600:   # histórico da VPN: journald 90 d, a cada 10 min
+            self._last_ovpn_hist = time.monotonic()
+            try:
+                from .vpn_cert_log import parse_events
+                self.write("vpn_cert_history", parse_events(ro_op("journal.openvpn.history")))
+            except (RuntimeError, OSError) as e:
+                self.j.append("collector.error", {"op": "journal.openvpn.history", "error": str(e)[:200]})
         if time.monotonic() - getattr(self, "_last_audit", -1e9) >= 300:     # auditd: leitura limitada a cada 5 min
             self._last_audit = time.monotonic()
             self.write("nf_writers", self._json("audit.netfilter", {}))

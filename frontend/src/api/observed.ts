@@ -64,3 +64,8 @@ export const useLdapConfig = () => useQuery({ queryKey: ['vpn', 'ad', 'ldap'], q
 export const useLdapTest = () => useMutation({ mutationFn: () => api<LdapTest>('/vpn/ad/ldap/test', { method: 'POST' }) });
 export const useLdapSaveConfig = () => useMutation({ mutationFn: (c: LdapConfig) => api<{ ok: boolean }>('/vpn/ad/ldap/config', { method: 'PUT', body: c }) });
 export const useLdapSavePassword = () => useMutation({ mutationFn: (password: string) => api<{ ok: boolean; state: string; set_at?: string }>('/vpn/ad/ldap/password', { method: 'PUT', body: { password } }) });
+
+export interface VpnHistSession { user: string; real_ip: string; real: string; vpn_ip: string | null; start_us: number; end_us: number | null; duration_s: number | null; end_reason?: string; open?: boolean; end_unknown?: boolean; rx?: number | null; tx?: number | null }
+export interface VpnHistory { collected_at: string | null; since_hours: number; sessions: VpnHistSession[]; total_sessions: number; users: { user: string; sessions: number; seconds: number; last_start_us: number; ips: string[] }[]; rejected: { ts_us: number; user: string | null; real: string; reason: string }[]; first_event_us: number | null; reconciled_with_status: boolean; note: string }
+export const useVpnHistory = (since_hours: number, user: string) =>
+  useQuery({ queryKey: ['vpn', 'history', since_hours, user], queryFn: () => api<VpnHistory>('/vpn/history', { query: { since_hours, user: user || undefined, limit: 2000 } }), staleTime: 60_000, placeholderData: (p) => p });

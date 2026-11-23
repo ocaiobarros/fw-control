@@ -14,6 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { downloadVpnProfile, useObservedVpn, useVpnUserCreate, useVpnUserRevoke, useVpnUsers, type VpnUserRow } from '../../api/observed';
 import { isApiError } from '../../lib/api';
 import { VpnAdPanel } from './VpnAd';
+import { VpnLogs } from './VpnLogs';
 import type { VpnCertView, VpnClientView, VpnFullView, VpnSession } from '../../api/types';
 import { ErrorState } from '../../design-system';
 import { ago, bytes, when } from '../../lib/format';
@@ -77,7 +78,7 @@ export default function VpnPage() {
       {v && tab === 'ca' && <CaView v={v} />}
       {v && tab === 'revocation' && <Revocation v={v} />}
       {v && tab === 'server' && <ServerView v={v} />}
-      {tab === 'logs' && <Empty icon={Clock} title="Logs do OpenVPN: NOT AVAILABLE ainda" why="O visualizador read-only do journald do host (bloco B) ainda não foi implementado; nada é inventado aqui." next="Quando existir, esta aba abrirá filtrada em openvpn-server@infra e no cliente selecionado." />}
+      {tab === 'logs' && <VpnLogs />}
       <NewUserDialog open={wizard} onClose={() => setWizard(false)} existing={activeSet} />
       <RevokeDialog client={revoke} onClose={() => setRevoke(null)} />
       <ClientDrawer client={client} onClose={() => setClient(null)} onRevoke={(c) => { setClient(null); setRevoke(c); }} />

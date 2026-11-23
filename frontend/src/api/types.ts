@@ -54,7 +54,7 @@ export interface ObservedInterface {
   parent: string | null; vlan_id: number | null; ipv4: string[]; ipv6: string[];
   rx_bytes: number | null; tx_bytes: number | null; rx_errors: number | null; tx_errors: number | null;
   rx_dropped: number | null; tx_dropped: number | null; rx_bps: number | null; tx_bps: number | null;
-  rx_pps: number | null; tx_pps: number | null; speed_mbps: number | null; duplex: string | null;
+  rx_pps: number | null; tx_pps: number | null; speed_mbps: number | null; duplex: string | null; speed_note?: string | null;
 }
 export interface Observed<T> { source: Source; collected_at?: string | null; items: T[] }
 export interface ObservedRoute { family: 4 | 6; table: string | number; dst: string; gateway: string | null; dev: string | null; proto: string | null; metric: number | null; type: string; scope?: string | null; prefsrc?: string | null; flags?: string[] }

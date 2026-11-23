@@ -72,7 +72,7 @@ export default function InterfacesPage() {
                   <Tip content={st.why}><span><SemBadge sem={st.sem}>{st.label}</SemBadge></span></Tip>
                   <span className="truncate font-mono text-[11.5px]" title={addrs.join('  ')}>{addrs[0] ?? <span className="text-fg-tertiary">sem endereço</span>}{addrs.length > 1 && <span className="text-fg-tertiary"> +{addrs.length - 1}</span>}</span>
                   <span className="font-mono text-[11.5px]">{i.mtu ?? 'N/A'}</span>
-                  <span className="font-mono text-[11px] text-fg-tertiary">{i.speed_mbps != null ? `${i.speed_mbps} Mb/s` : 'N/A'}</span>
+                  <span className="font-mono text-[11px] text-fg-tertiary" title={i.speed_note ?? (i.duplex ? `duplex ${i.duplex}` : undefined)}>{i.speed_mbps != null ? <span className="text-fg-secondary">{i.speed_mbps >= 1000 ? `${i.speed_mbps / 1000} Gb/s` : `${i.speed_mbps} Mb/s`}{i.duplex === 'half' ? <span className="text-alert"> half</span> : ''}</span> : (i.speed_note === 'sem link' ? <span className="text-alert">sem link</span> : i.speed_note?.startsWith('virtual') ? 'virtual' : 'N/A')}</span>
                   <AnimatedNumber value={i.rx_bps} format={(n) => bits(n)} className="text-[11.5px] text-allow" />
                   <AnimatedNumber value={i.tx_bps} format={(n) => bits(n)} className="text-[11.5px] text-info" />
                   <span className="h-6"><Sparkline values={history.map((h) => h.rates?.[i.name]?.rx_bps ?? null)} sem="allow" /></span>
@@ -85,7 +85,7 @@ export default function InterfacesPage() {
           </div>
         </div>
       )}
-      <p className="m-0 text-[11.5px] text-fg-tertiary">Velocidade N/A: o coletor ainda não lê ethtool. Erros/drops são contadores acumulados desde o boot. Papel/zona da interface virá da inferência de zonas (P1).</p>
+      <p className="m-0 text-[11.5px] text-fg-tertiary">Velocidade: negociada pelo kernel (sysfs) nas interfaces físicas; VLANs herdam da interface-mãe; túneis são virtuais (sem velocidade física). Erros/drops são contadores acumulados desde o boot. Papel/zona da interface virá da inferência de zonas (P1).</p>
       <IfaceDrawer i={sel} onClose={() => setSel(null)} history={history} />
     </div>
   );

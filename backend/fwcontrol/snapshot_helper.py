@@ -50,14 +50,19 @@ OPS = {
     # janela curta e fixa do journald (sem follow, sem cursor externo): o coletor guarda num ring limitado
     "journal.recent": ["journalctl", "--no-pager", "-o", "json", "--output-fields=MESSAGE,PRIORITY,_SYSTEMD_UNIT,SYSLOG_IDENTIFIER,_BOOT_ID,_PID",
                        "-n", "2000", "--since", "-3min"],
+    # histórico de conexões da VPN por certificado: só linhas de conexão/desconexão/rejeição (-g), 90 dias, limitado
+    "journal.openvpn.history": ["journalctl", "--no-pager", "-u", "openvpn-server@infra.service", "--since", "-90d", "-o", "json",
+                                "--output-fields=MESSAGE", "-n", "50000", "-g",
+                                "Peer Connection Initiated|Inactivity timeout|client-instance exiting|remote-exit|connection-reset|"
+                                "is revoked|VERIFY ERROR|pool returned|SIGTERM"],
     "openvpn.ca": ["openssl", "x509", "-in", "/etc/openvpn/infra-pki/ca.crt", "-noout", "-text", "-fingerprint", "-sha256"],
     "openvpn.crl": ["openssl", "crl", "-in", "/etc/openvpn/server/infra-crl.pem", "-noout", "-text"],
     "modules": ["cat", "/proc/modules"],
     "ssh.sessions": ["ss", "-Htn", "state", "established", "( sport = :22 )"],
 }
 MAX_OUT = 12 << 20      # bytes kept per op (helper/collector MemoryMax=128M)
-MAX_LINES = {"conntrack.list": 20000, "journal.recent": 2000}
-TIMEOUTS = {"conntrack.list": 30}
+MAX_LINES = {"conntrack.list": 20000, "journal.recent": 2000, "journal.openvpn.history": 50000}
+TIMEOUTS = {"conntrack.list": 30, "journal.openvpn.history": 40}
 
 
 def allowed_uids():

@@ -121,3 +121,60 @@ def test_gate_catalog_marks_lifecycle_authorized():
     from fwcontrol import gate
     g = {x["name"]: x for x in gate.gate_catalog()}
     assert g["VPN_CLIENT_LIFECYCLE"]["state"] == "AUTHORIZED"
+
+
+JOURNAL = "\n".join(json.dumps({"__REALTIME_TIMESTAMP": str(ts), "MESSAGE": m}) for ts, m in [
+    (1_000_000_000, "InfraMais-ana/198.51.100.7:4000 MULTI_sva: pool returned IPv4=192.168.50.9, IPv6=(Not enabled)"),   # mesma marca: antes
+    (1_000_000_000, "198.51.100.7:4000 [InfraMais-ana] Peer Connection Initiated with [AF_INET]198.51.100.7:4000"),
+    (1_060_000_000, "InfraMais-ana/198.51.100.7:4000 [InfraMais-ana] Inactivity timeout (--ping-restart), restarting"),
+    (1_060_000_001, "InfraMais-ana/198.51.100.7:4000 SIGUSR1[soft,ping-restart] received, client-instance restarting"),
+    (2_000_000_000, "203.0.113.5:5000 [InfraMais-bob] Peer Connection Initiated with [AF_INET]203.0.113.5:5000"),
+    (3_000_000_000, "192.0.2.9:6000 [InfraMais-eve] Peer Connection Initiated with [AF_INET]192.0.2.9:6000"),
+    (3_000_000_000, "garbage line"),
+])
+
+
+def test_cert_log_sessions_and_reconcile():
+    from fwcontrol import vpn_cert_log as v
+    ev = v.parse_events(JOURNAL)
+    assert [e["type"] for e in ev][:2] == ["CONNECT", "VPN_IP"]          # ordem corrigida no mesmo timestamp
+    con = {("InfraMais-bob", "203.0.113.5:5000"): {"bytes_received": 10, "bytes_sent": 20}}
+    s = {x["user"]: x for x in v.summarize(ev, connected=con)["sessions"]}
+    assert s["InfraMais-ana"]["vpn_ip"] == "192.168.50.9" and s["InfraMais-ana"]["duration_s"] == 60
+    assert s["InfraMais-ana"]["end_reason"].startswith("inatividade")
+    assert s["InfraMais-bob"]["open"] and s["InfraMais-bob"]["rx"] == 10
+    assert s["InfraMais-eve"].get("end_unknown") and not s["InfraMais-eve"].get("open") and s["InfraMais-eve"]["end_us"] is None
+    csv_ = v.to_csv(list(s.values()))
+    assert "fim nao registrado" in csv_ and "aberta" in csv_
+
+
+def test_history_api(api, tmp_path):
+    c, h, st, secret = api
+    from fwcontrol import vpn_cert_log as v
+    assert c.get("/api/v1/vpn/history").status_code == 503
+    import time as t
+    now = int(t.time() * 1e6)
+    ev = [{**e, "ts_us": now - 3600_000_000 + i} for i, e in enumerate(v.parse_events(JOURNAL))]
+    obs = st.observed
+    import os
+    with open(os.path.join(obs.dir if hasattr(obs, "dir") else obs.path, "vpn_cert_history.json"), "w") as f:
+        json.dump({"collected_at": timeutil.iso(), "data": ev}, f)
+    r = c.get("/api/v1/vpn/history?since_hours=24").json()
+    assert r["total_sessions"] == 3 and r["reconciled_with_status"] is False
+    assert c.get("/api/v1/vpn/history?user=ana").json()["total_sessions"] == 1
+    assert c.get("/api/v1/vpn/history?user=a;b").status_code == 422
+    assert c.get("/api/v1/vpn/history.csv?user=ana").text.startswith("usuario,")
+
+
+def test_same_cn_new_connection_replaces_previous():
+    from fwcontrol import vpn_cert_log as v
+    j = "\n".join(json.dumps({"__REALTIME_TIMESTAMP": str(t), "MESSAGE": m}) for t, m in [
+        (1_000_000, "198.51.100.7:11539 [InfraMais-ro] Peer Connection Initiated with [AF_INET]198.51.100.7:11539"),
+        (1_000_000, "InfraMais-ro/198.51.100.7:11539 MULTI_sva: pool returned IPv4=192.168.50.12, IPv6=(Not enabled)"),
+        (11_000_000, "198.51.100.7:11425 [InfraMais-ro] Peer Connection Initiated with [AF_INET]198.51.100.7:11425"),
+        (611_000_000, "InfraMais-ro/198.51.100.7:11425 [InfraMais-ro] Inactivity timeout (--ping-restart), restarting")])
+    s = v.sessions(v.parse_events(j))
+    assert len(s) == 2 and not any(x.get("open") for x in s)
+    first, second = sorted(s, key=lambda x: x["start_us"])
+    assert first["end_reason"].startswith("substituída") and first["duration_s"] == 10
+    assert second["vpn_ip"] == "192.168.50.12" and second["duration_s"] == 600
