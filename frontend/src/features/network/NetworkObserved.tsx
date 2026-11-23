@@ -4,11 +4,12 @@
  */
 import { AlertTriangle, Boxes, Globe2, Info, Network, ScrollText, type LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
-import { lazy, Suspense, useState, type ReactNode } from 'react';
-import { useNetworkView } from '../../api/observed';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
+import { useInterfaces, useNetworkView, useTrafficAll } from '../../api/observed';
 import type { NetWan, NetworkView } from '../../api/types';
 import { ErrorState } from '../../design-system';
-import { ago } from '../../lib/format';
+import { ago, bits, bytes } from '../../lib/format';
+import { baseOption, cssVar, EChart, type EOption } from '../../ui/EChart';
 import { cn, SemBadge, Shimmer, StatusDot, Tip, type Sem } from '../../ui/primitives';
 
 const LegacyZones = lazy(() => import('./ZonesPage'));
@@ -69,8 +70,49 @@ export function ZonesObservedPage() {
   );
 }
 
-function WanCard({ w }: { w: NetWan }) {
+const NEIGH: Record<string, { sem: Sem; text: string }> = {
+  REACHABLE: { sem: 'allow', text: 'sim (ARP ativo)' }, STALE: { sem: 'allow', text: 'sim (visto há pouco)' },
+  DELAY: { sem: 'alert', text: 'verificando…' }, PROBE: { sem: 'alert', text: 'verificando…' },
+  FAILED: { sem: 'drop', text: 'NÃO responde' }, INCOMPLETE: { sem: 'drop', text: 'sem resposta' },
+  PERMANENT: { sem: 'unknown', text: 'entrada estática' }, ABSENT: { sem: 'unknown', text: 'sem registro agora' },
+};
+
+function WanTraffic({ name, live }: { name: string; live?: { rx: number | null; tx: number | null; err: number | null; drop: number | null } }) {
+  const h = useTrafficAll(24).data?.interfaces[name];
+  const last = [...(h?.points ?? [])].reverse().find((p) => p.rx != null);
+  const nowRx = live?.rx ?? last?.rx ?? null;
+  const nowTx = live?.tx ?? last?.tx ?? null;
+  const option = useMemo<EOption>(() => {
+    const b = baseOption() as Record<string, unknown>;
+    const rx = cssVar('--chart-rx'); const tx = cssVar('--chart-tx');
+    return {
+      ...b, legend: { show: false }, grid: { left: 52, right: 8, top: 8, bottom: 22 },
+      tooltip: { ...(b.tooltip as object), valueFormatter: (v: number | null) => (v == null ? 'N/A' : bits(v)) },
+      xAxis: { ...(b.xAxis as object), type: 'time' },
+      yAxis: { ...(b.yAxis as object), type: 'value', splitNumber: 3, axisLabel: { ...((b.yAxis as { axisLabel: object }).axisLabel), formatter: (v: number) => bits(v) } },
+      series: [
+        { name: 'Download', type: 'line', showSymbol: false, smooth: 0.2, connectNulls: false, lineStyle: { width: 1.4, color: rx }, areaStyle: { color: `${rx}33` }, data: (h?.points ?? []).map((p) => [p.t, p.rx]) },
+        { name: 'Upload', type: 'line', showSymbol: false, smooth: 0.2, connectNulls: false, lineStyle: { width: 1.2, color: tx }, data: (h?.points ?? []).map((p) => [p.t, p.tx]) },
+      ],
+    };
+  }, [h]);
+  return (
+    <div className="mt-3 border-t border-subtle pt-2">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[12px] sm:grid-cols-4">
+        {([['↓ agora', bits(nowRx)], ['↑ agora', bits(nowTx)], ['pico 24h ↓', h ? bits(h.rx_peak) : 'N/A'], ['pico 24h ↑', h ? bits(h.tx_peak) : 'N/A'],
+          ['volume 24h ↓', h ? `≈ ${bytes(h.rx_bytes_est)}` : 'N/A'], ['volume 24h ↑', h ? `≈ ${bytes(h.tx_bytes_est)}` : 'N/A'], ['erros', live?.err ?? 'N/A'], ['drops', live?.drop ?? 'N/A']] as [string, ReactNode][]).map(([k, v]) => (
+          <div key={k}><div className="text-[10px] uppercase tracking-wider text-fg-tertiary">{k}</div><div className="text-fg-strong">{v}</div></div>
+        ))}
+      </div>
+      {h ? <EChart option={option} height={130} ariaLabel={`Tráfego 24h ${name}`} /> : <p className="m-0 mt-2 text-[11.5px] text-fg-tertiary">Histórico de 24h ainda não disponível.</p>}
+      <p className="m-0 text-[10.5px] text-fg-tertiary">Volume estimado a partir das taxas amostradas (média × tempo); erros/drops acumulados desde o boot.</p>
+    </div>
+  );
+}
+
+function WanCard({ w, live }: { w: NetWan; live?: { rx: number | null; tx: number | null; err: number | null; drop: number | null } }) {
   const sem: Sem = w.status === 'UP' ? 'allow' : 'drop';
+  const gn = w.gateway_neighbor ? NEIGH[w.gateway_neighbor.state] ?? { sem: 'unknown' as Sem, text: w.gateway_neighbor.state } : null;
   return (
     <motion.section variants={rise} className={card} style={{ boxShadow: w.status === 'DOWN' ? 'inset 0 0 0 1px var(--drop-line)' : undefined }}>
       <div className="flex items-center gap-2">
@@ -82,21 +124,25 @@ function WanCard({ w }: { w: NetWan }) {
       {w.down_reason && <p className="m-0 mt-1 text-[12px] text-drop">{w.down_reason}</p>}
       <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 font-mono text-[12px]">
         {([['Carrier', w.carrier ? 'sim' : 'não'], ['Admin', w.admin_up ? 'UP' : 'DOWN'], ['Endereço', w.addresses.join(' ') || '—'], ['Origem do IP', w.address_source ?? '—'],
-          ['Gateway', w.gateway ?? '—'], ['Rota default', w.default_route ? `sim (métrica ${w.metric ?? '—'})` : 'não'], ['MTU', w.mtu ?? 'N/A']] as [string, ReactNode][]).map(([k, val]) => (
+          ['Gateway', w.gateway ?? '—'], ['Rota default', w.default_route ? `sim (métrica ${w.metric ?? '—'})` : 'não'], ['MTU', w.mtu ?? 'N/A'],
+          ['Gateway responde?', gn ? <span className="flex items-center gap-1.5"><StatusDot sem={gn.sem} live={gn.sem === 'allow'} /><span title={`estado ARP do kernel: ${w.gateway_neighbor?.state} · MAC ${w.gateway_neighbor?.mac ?? '—'} (evidência passiva, sem ping)`}>{gn.text}</span></span> : 'N/A']] as [string, ReactNode][]).map(([k, val]) => (
           <div key={k} className="min-w-0"><dt className="text-[10px] uppercase tracking-wider text-fg-tertiary">{k}</dt><dd className="m-0 truncate text-fg-strong">{val}</dd></div>
         ))}
       </dl>
+      {w.status === 'UP' && <WanTraffic name={w.interface} live={live} />}
     </motion.section>
   );
 }
 
 export function LinksObservedPage() {
+  const ifs = useInterfaces();
+  const live = useMemo(() => Object.fromEntries((ifs.data?.items ?? []).map((i) => [i.name, { rx: i.rx_bps, tx: i.tx_bps, err: i.rx_errors == null ? null : (i.rx_errors ?? 0) + (i.tx_errors ?? 0), drop: i.rx_dropped == null ? null : (i.rx_dropped ?? 0) + (i.tx_dropped ?? 0) }])), [ifs.data]);
   return (
-    <Shell icon={Globe2} title="Links de Internet" subtitle="WANs observadas: carrier, endereço, gateway, rota default e estado real." legacy={<LegacyLinks />}>
+    <Shell icon={Globe2} title="Links de Internet" subtitle="WANs observadas: estado, gateway, tráfego agora e nas últimas 24 h (dados reais do host; nenhum teste ativo é feito)." legacy={<LegacyLinks />}>
       {(v) => (
         <div className="space-y-3">
           <motion.div initial="hidden" animate="show" variants={{ show: { transition: { staggerChildren: 0.06 } } }} className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(320px,1fr))]">
-            {v.wans.map((w) => <WanCard key={w.interface} w={w} />)}
+            {v.wans.map((w) => <WanCard key={w.interface} w={w} live={live[w.interface]} />)}
           </motion.div>
           {v.unassigned.length > 0 && (
             <section>

@@ -296,7 +296,7 @@ export interface VpnFullView {
 
 /* ------------------------------------------------------------------ rede inferida (zonas/WAN/LAN) */
 export interface NetZone { name: string; interfaces: string[]; prefixes: string[]; evidence: string[]; inferred: true }
-export interface NetWan { interface: string; admin_up: boolean; carrier: boolean; status: 'UP' | 'DOWN'; down_reason: string | null; addresses: string[]; gateway?: string | null; default_route?: boolean; address_source?: string; mtu: number | null; metric?: number | null; legacy_link_watch?: boolean }
+export interface NetWan { interface: string; admin_up: boolean; carrier: boolean; status: 'UP' | 'DOWN'; down_reason: string | null; addresses: string[]; gateway?: string | null; default_route?: boolean; address_source?: string; mtu: number | null; metric?: number | null; legacy_link_watch?: boolean; gateway_neighbor?: { state: string; mac: string | null } | null }
 export interface NetInternal { interface: string; cidr: string; gateway_local: string; zone: string; vlan_id: number | null; dns_provider: string | null; dns_listening: boolean; dns_intercepted: boolean; dhcp_listening: boolean; dhcp_scope: string | null }
 export interface NetworkView {
   source: Source; collected_at: string | null; zones: NetZone[]; wans: NetWan[]; unassigned: NetWan[]; internal: NetInternal[];

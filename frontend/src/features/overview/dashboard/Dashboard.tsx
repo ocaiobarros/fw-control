@@ -14,7 +14,7 @@ import {
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useInterfaces, useObservedVpn, useTop, useTrafficHistory } from '../../../api/observed';
+import { useInterfaces, useObservedVpn, useTop, useTrafficAll, useTrafficHistory } from '../../../api/observed';
 import { useHealth, useResources, useTimeline } from '../../../api/system';
 import type { ObservedInterface } from '../../../api/types';
 import { useAuth } from '../../../auth/AuthContext';
@@ -110,7 +110,19 @@ function HeroMetrics() {
   const { history, snapshot } = useLive();
   const res = useResources();
   const vpn = useObservedVpn();
-  const series = useMemo(() => trafficSeries(history, null, 5 * 60_000), [history]);
+  const liveSeries = useMemo(() => trafficSeries(history, null, 5 * 60_000), [history]);
+  const all = useTrafficAll(1);
+  // enquanto o stream ao vivo não tem 2 amostras, usa a última hora do histórico (dado real, rotulado no hint)
+  const histSeries = useMemo(() => {
+    const ifs = Object.values(all.data?.interfaces ?? {});
+    if (!ifs.length) return [];
+    return ifs[0].points.map((p, k) => {
+      const vals = ifs.map((x) => x.points[k]).filter((q) => q && q.rx != null);
+      return { t: p.t, rx: vals.length ? vals.reduce((a, q) => a + (q.rx ?? 0), 0) : null, tx: vals.length ? vals.reduce((a, q) => a + (q.tx ?? 0), 0) : null };
+    });
+  }, [all.data]);
+  const fromHist = liveSeries.filter((p) => p.rx != null).length < 2 && histSeries.length > 0;
+  const series = fromHist ? histSeries : liveSeries;
   const rx = lastValue(series, (p) => p.rx);
   const tx = lastValue(series, (p) => p.tx);
   const ctCount = snapshot?.conntrack?.count ?? res.data?.conntrack?.count ?? null;
@@ -121,8 +133,8 @@ function HeroMetrics() {
   const ctHist = history.map((s) => s.conntrack?.count ?? null);
 
   const tiles: { label: string; icon: LucideIcon; value: number | null; fmt: (n: number) => string; sem: Sem; spark?: (number | null)[]; hint: string; href?: string; bar?: number | null }[] = [
-    { label: 'Tráfego IN', icon: ArrowDownLeft, value: rx, fmt: (n) => bits(n), sem: 'allow', spark: series.map((p) => p.rx), hint: 'Soma RX de todas as interfaces (exceto lo), última amostra ao vivo.' },
-    { label: 'Tráfego OUT', icon: ArrowUpRight, value: tx, fmt: (n) => bits(n), sem: 'info', spark: series.map((p) => p.tx), hint: 'Soma TX de todas as interfaces (exceto lo), última amostra ao vivo.' },
+    { label: 'Tráfego IN', icon: ArrowDownLeft, value: rx, fmt: (n) => bits(n), sem: 'allow', spark: series.map((p) => p.rx), hint: fromHist ? 'Soma RX (exceto lo): média do último minuto do histórico, até o ao vivo conectar.' : 'Soma RX de todas as interfaces (exceto lo), última amostra ao vivo.' },
+    { label: 'Tráfego OUT', icon: ArrowUpRight, value: tx, fmt: (n) => bits(n), sem: 'info', spark: series.map((p) => p.tx), hint: fromHist ? 'Soma TX (exceto lo): média do último minuto do histórico, até o ao vivo conectar.' : 'Soma TX de todas as interfaces (exceto lo), última amostra ao vivo.' },
     { label: 'Sessões ativas', icon: Network, value: ctCount, fmt: (n) => num(Math.round(n)), sem: 'inspect', spark: ctHist, hint: 'Entradas na tabela conntrack (nf_conntrack_count).', href: '/sessoes' },
     { label: 'Conntrack', icon: Gauge, value: ctPct, fmt: (n) => `${n.toFixed(1)}%`, sem: ctPct == null ? 'unknown' : ctPct >= 90 ? 'drop' : ctPct >= 80 ? 'alert' : 'allow', bar: ctPct, hint: `Uso da tabela: ${ctCount ?? 'N/A'} de ${ctMax ?? 'N/A'}.`, href: '/protecao' },
     { label: 'Drops (amostra)', icon: Ban, value: drops, fmt: (n) => num(Math.round(n)), sem: drops ? 'drop' : 'allow', hint: 'Pacotes descartados pelas interfaces (rx+tx) entre as duas últimas amostras.', href: '/rede/interfaces' },
@@ -412,7 +424,13 @@ export function ifaceState(i: ObservedInterface): { label: string; sem: Sem; why
 
 function IfaceCard({ i, history, onOpen }: { i: ObservedInterface; history: ReturnType<typeof useLive>['history']; onOpen: () => void }) {
   const st = ifaceState(i);
-  const rxS = history.map((s) => s.rates?.[i.name]?.rx_bps ?? null);
+  const all = useTrafficAll(1);
+  const liveS = history.map((s) => s.rates?.[i.name]?.rx_bps ?? null);
+  const histS = all.data?.interfaces[i.name]?.points.map((p) => p.rx) ?? [];
+  const rxS = liveS.filter((v) => v != null).length >= 2 ? liveS : histS;
+  const lastHist = [...(all.data?.interfaces[i.name]?.points ?? [])].reverse().find((p) => p.rx != null);
+  const rxNow = i.rx_bps ?? lastHist?.rx ?? null;
+  const txNow = i.tx_bps ?? lastHist?.tx ?? null;
   const errs = (i.rx_errors ?? 0) + (i.tx_errors ?? 0);
   const drops = (i.rx_dropped ?? 0) + (i.tx_dropped ?? 0);
   const errKnown = i.rx_errors != null || i.tx_errors != null;
@@ -441,11 +459,11 @@ function IfaceCard({ i, history, onOpen }: { i: ObservedInterface; history: Retu
       <div className="mt-2 grid grid-cols-2 gap-2">
         <div>
           <div className="font-mono text-[10px] uppercase text-fg-tertiary">rx</div>
-          <AnimatedNumber value={i.rx_bps} format={(n) => bits(n)} className="text-[13px] font-medium text-allow" />
+          <AnimatedNumber value={rxNow} format={(n) => bits(n)} className="text-[13px] font-medium text-allow" />
         </div>
         <div>
           <div className="font-mono text-[10px] uppercase text-fg-tertiary">tx</div>
-          <AnimatedNumber value={i.tx_bps} format={(n) => bits(n)} className="text-[13px] font-medium text-info" />
+          <AnimatedNumber value={txNow} format={(n) => bits(n)} className="text-[13px] font-medium text-info" />
         </div>
       </div>
       <div className="mt-1.5 h-6"><Sparkline values={rxS} sem="allow" /></div>

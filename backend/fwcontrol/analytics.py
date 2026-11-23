@@ -115,6 +115,30 @@ class SQLiteHistory(AnalyticsRepository):
                 "conntrack": [{"t": r[0] * bucket * 1000, "avg": r[1], "peak": r[2]} for r in ct],
                 "retention_days": self.RETENTION_DAYS}
 
+    def traffic_history_all(self, hours: int) -> dict:
+        """Mesma agregação de traffic_history, para TODAS as interfaces numa consulta (cards/links). Volume estimado =
+        Σ(média do balde × duração do balde)/8 — estimativa a partir de taxas amostradas, rotulada como tal."""
+        bucket = self.RANGES.get(hours)
+        if bucket is None:
+            raise ValueError("hours ∈ {1, 6, 24, 168}")
+        now = int(timeutil.now().timestamp())
+        start = now - hours * 3600
+        since = timeutil.iso(timeutil.now() - __import__("datetime").timedelta(hours=hours))
+        rows = self.c.execute("""SELECT ifname, CAST(strftime('%s', ts) AS INTEGER) / ? AS b, AVG(rx_bps), AVG(tx_bps), MAX(rx_bps), MAX(tx_bps)
+            FROM interface_sample WHERE ts >= ? AND ifname != 'lo' GROUP BY ifname, b ORDER BY ifname, b""", (bucket, since)).fetchall()
+        by: dict = {}
+        for n, b, rx, tx, rxp, txp in rows:
+            by.setdefault(n, {})[b] = (rx, tx, rxp, txp)
+        out = {}
+        for n, m in by.items():
+            pts = [{"t": b * bucket * 1000, "rx": m[b][0] if b in m else None, "tx": m[b][1] if b in m else None}
+                   for b in range(start // bucket, now // bucket + 1)]
+            out[n] = {"points": pts, "rx_peak": max(v[2] or 0 for v in m.values()), "tx_peak": max(v[3] or 0 for v in m.values()),
+                      "rx_bytes_est": int(sum((v[0] or 0) * bucket for v in m.values()) / 8),
+                      "tx_bytes_est": int(sum((v[1] or 0) * bucket for v in m.values()) / 8),
+                      "coverage": round(len(m) / max(1, len(pts)), 3)}
+        return {"hours": hours, "bucket_s": bucket, "interfaces": out}
+
     def events(self, limit=200):
         import json
         return [{"ts": r[0], "kind": r[1], "data": json.loads(r[2])} for r in

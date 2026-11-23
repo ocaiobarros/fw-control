@@ -8,6 +8,7 @@ import { ctBytes, num } from '../../lib/format';
 import { useReducedMotionPref } from '../../lib/useReducedMotion';
 import { t } from '../../i18n';
 import { COUNTRY_CENTROIDS } from './countryCentroids';
+import { DatasetMissing } from './DatasetMissing';
 
 type Mode = 'TOTAL' | 'ALLOW' | 'BLOCK' | 'THREAT';
 const val = (r: GeoRow, m: Mode): number | null => (m === 'TOTAL' ? r.sessions : m === 'ALLOW' ? r.allow ?? null : m === 'BLOCK' ? r.block ?? null : r.threat ?? null);
@@ -22,7 +23,7 @@ export default function GeoPage() {
       <Tabs tabs={(['TOTAL', 'ALLOW', 'BLOCK', 'THREAT'] as Mode[]).map((m) => ({ id: m, label: m }))} active={mode} onChange={(m) => setMode(m as Mode)}>
         <QueryView q={q} what="ler Geo">
           {(d) => {
-            if (d.dataset === 'AUSENTE') return <EmptyState title="Dataset geográfico ausente">Sem dataset não há como inferir país. Ausência de dado ≠ zero.</EmptyState>;
+            if (d.dataset === 'AUSENTE') return <DatasetMissing what="Geo" />;
             const rows = d.items.map((r) => ({ r, v: val(r, mode) }));
             if (rows.every((x) => x.v === null)) return <EmptyState title={`Modo ${mode}: sem dados`}>A API não fornece esta dimensão ainda; nada é exibido como zero.</EmptyState>;
             const max = Math.max(1, ...rows.map((x) => x.v ?? 0));

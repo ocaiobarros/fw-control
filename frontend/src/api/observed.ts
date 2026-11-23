@@ -80,3 +80,7 @@ export const useAcceptBaseline = () =>
   useMutation({ mutationFn: (b: { scope: 'ruleset' | 'routing'; expected_hash: string; reason: string }) => api<{ accepted: string; request_id: string }>('/observed/drift/accept', { method: 'POST', body: b }) });
 export const useAcceptStatus = (scope: 'ruleset' | 'routing', enabled: boolean) =>
   useQuery({ queryKey: ['obs', 'drift', 'accept', scope], queryFn: () => api<{ pending: boolean; last_result: { ok: boolean; error?: string; groups_accepted?: number; by?: string; request_id?: string } | null }>(`/observed/drift/accept/${scope}`), enabled, refetchInterval: enabled ? 5_000 : false });
+
+export interface TrafficAll { hours: number; bucket_s: number; interfaces: Record<string, { points: { t: number; rx: number | null; tx: number | null }[]; rx_peak: number; tx_peak: number; rx_bytes_est: number; tx_bytes_est: number; coverage: number }> }
+export const useTrafficAll = (hours: number) =>
+  useQuery({ queryKey: ['history', 'all', hours], queryFn: () => api<TrafficAll>('/history/traffic/all', { query: { hours } }), refetchInterval: hours <= 1 ? 30_000 : 120_000, placeholderData: (p) => p });

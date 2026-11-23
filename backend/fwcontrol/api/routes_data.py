@@ -271,6 +271,14 @@ def register(app, st, ready, perm):
         routes = o.data("routes4") or []
         lw = o.data("link_watch") or {"present": False}
         data = net_build(ifs, routes, rules, o.data("listeners_udp"), o.data("services") or {}, lw, lw.get("cron_refs"), o.data("net_daemons"))
+        neigh = o.data("neighbors")
+        for w in data.get("wans", []) + data.get("unassigned", []):
+            # evidência PASSIVA do gateway: entrada ARP do kernel (sem ping, sem tráfego gerado pelo produto)
+            if neigh is None or not w.get("gateway"):
+                w["gateway_neighbor"] = None
+                continue
+            e = next((n for n in neigh if n.get("dst") == w["gateway"] and n.get("dev") == w["interface"]), None)
+            w["gateway_neighbor"] = {"state": (e.get("state") or ["UNKNOWN"])[0] if e else "ABSENT", "mac": e.get("lladdr") if e else None}
         return {"source": "OBSERVED", "collected_at": o.collected_at("routes4"), **data}
 
     @app.get("/api/v1/observed/protection")
@@ -359,6 +367,13 @@ def register(app, st, ready, perm):
             raise Problem(422, "VALIDATION", "interface inválida")
         try:
             return {"source": "OBSERVED", **st.history.traffic_history(hours, iface)}
+        except ValueError as e:
+            raise Problem(422, "VALIDATION", str(e))
+
+    @app.get("/api/v1/history/traffic/all")
+    def history_traffic_all(hours: int = 1, ctx: Ctx = Depends(perm("network.read"))):
+        try:
+            return {"source": "OBSERVED", **st.history.traffic_history_all(hours)}
         except ValueError as e:
             raise Problem(422, "VALIDATION", str(e))
 

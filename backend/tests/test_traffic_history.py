@@ -22,3 +22,15 @@ def test_traffic_history_buckets_sum_and_gaps(tmp_path):
     assert h.traffic_history(1, "eth1")["points"][-3]["rx"] in (50.0, None)
     with pytest.raises(ValueError):
         h.traffic_history(5)
+
+
+def test_traffic_history_all_per_interface(tmp_path):
+    h = SQLiteHistory(str(tmp_path / "h.db"))
+    ts = timeutil.iso(timeutil.now() - timedelta(minutes=2))
+    h.c.executemany("INSERT INTO interface_sample VALUES (?,?,?,?,?,?,?,?)",
+                    [(ts, "eth0", 8000.0, 800.0, 0, 0, 0, 0), (ts, "lo", 1.0, 1.0, 0, 0, 0, 0)])
+    r = h.traffic_history_all(1)
+    assert set(r["interfaces"]) == {"eth0"}
+    e = r["interfaces"]["eth0"]
+    assert e["rx_peak"] == 8000.0 and e["rx_bytes_est"] == 8000 * 60 // 8
+    assert sum(1 for p in e["points"] if p["rx"] is not None) == 1

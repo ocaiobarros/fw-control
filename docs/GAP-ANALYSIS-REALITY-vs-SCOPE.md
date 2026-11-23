@@ -244,3 +244,10 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
   abre em 1h (tela nunca vazia). API GET /api/v1/history/traffic.
 - Incidentes: "Aceitar como nova baseline" — ação do PRODUTO (não altera firewall): config.approve + reautenticação + motivo; vinculada ao
   hash revisado; aplicada pelo coletor só se o estado atual ainda for o mesmo hash (senão recusa); grupos viram ACCEPTED com autor/motivo; auditada.
+
+## Atualização 0.1.28 (23/11/2026)
+- Links de Internet: por WAN — tráfego agora, pico e volume estimado 24 h, gráfico 24 h, erros/drops, "gateway responde?" pela entrada ARP
+  do kernel (evidência PASSIVA; nenhum ping/probe). API: /history/traffic/all; gateway_neighbor em /observed/network.
+- Dashboard: números e mini-gráficos preenchidos pelo histórico da última hora até o stream ao vivo conectar (nunca vazio ao abrir).
+- Geo/ASN: estado vazio explicativo (por que, o que é preciso, passos do runbook, atalho para Top Talkers). Ativação depende de aprovação do
+  owner para trazer o dataset público ip2asn (iptoasn.com, PDDL) — integração externa.
