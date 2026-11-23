@@ -1,0 +1,123 @@
+"""VPN por certificado: helper (com mooo-vpn falso) e API (reauth, auditoria, validação, download)."""
+import json, textwrap, time
+
+import pyotp
+import pytest
+from fastapi.testclient import TestClient
+
+from fwcontrol import timeutil, vpn_pki_helper as vh
+
+FAKE = textwrap.dedent('''
+    import re
+    PREFIXO = "InfraMais-"; REMOTE = "vpn.example"; REMOTE2 = "192.0.2.1"
+    STATE = {"InfraMais-ana": "ativo", "InfraMais-velho": "revogado"}
+    LOG = []
+    def cn_de(n):
+        n = n.strip()
+        if n.startswith(PREFIXO): n = n[len(PREFIXO):]
+        if not re.match(r"^[A-Za-z0-9._-]{2,40}$", n): raise ValueError("nome invalido")
+        return PREFIXO + n
+    def usuarios(): return dict(STATE)
+    def conectados(): return {"InfraMais-ana": {"real": "198.51.100.7", "vpn": "192.168.50.2", "desde": "2026-11-23 10:00:00"}}
+    def criar(nome, quem="cli"):
+        cn = cn_de(nome)
+        if STATE.get(cn) == "ativo": raise ValueError(cn + " ja existe e esta ativo")
+        STATE[cn] = "ativo"; LOG.append(("criar", cn, quem)); return cn
+    def revogar(nome, quem="cli"):
+        cn = cn_de(nome)
+        if STATE.get(cn) != "ativo": raise ValueError(cn + " nao esta ativo")
+        STATE[cn] = "revogado"; LOG.append(("revogar", cn, quem)); return cn
+    def perfil(cn): return "client\\n<key>\\nPRIVATE\\n</key>\\n"
+    def registra(acao, quem="cli"): LOG.append((acao, quem))
+''')
+
+
+@pytest.fixture
+def fake_tool(tmp_path, monkeypatch):
+    p = tmp_path / "mooo-vpn"
+    p.write_text(FAKE)
+    monkeypatch.setattr(vh, "MOOO_VPN", str(p))
+    monkeypatch.setattr(vh, "_mod", None)
+    return vh.tool()
+
+
+def test_helper_list_create_revoke_profile(fake_tool):
+    l = vh.dispatch({"op": "list"})
+    assert l["ok"] and [u["cn"] for u in l["users"]] == ["InfraMais-ana", "InfraMais-velho"]
+    assert l["users"][0]["connected"] and l["users"][0]["real_ip"] == "198.51.100.7"
+    assert vh.dispatch({"op": "create", "name": "joao", "author": "admin"}) == {"ok": True, "cn": "InfraMais-joao"}
+    assert ("criar", "InfraMais-joao", "admin@fwcontrol") in fake_tool.LOG
+    assert vh.dispatch({"op": "create", "name": "joao", "author": "admin"})["kind"] == "VALIDATION"   # já ativo
+    p = vh.dispatch({"op": "profile", "name": "InfraMais-joao", "author": "admin"})
+    assert p["ok"] and "<key>" in p["ovpn"]
+    assert vh.dispatch({"op": "revoke", "name": "joao", "author": "admin"})["cn"] == "InfraMais-joao"
+    assert vh.dispatch({"op": "profile", "name": "joao", "author": "admin"})["kind"] == "VALIDATION"  # revogado: sem perfil
+
+
+@pytest.mark.parametrize("req", [
+    {"op": "create", "name": "a; rm -rf /", "author": "admin"},
+    {"op": "create", "name": "../../etc", "author": "admin"},
+    {"op": "create", "name": "ok", "author": "bad author"},
+    {"op": "create", "name": "ok", "author": "admin", "extra": 1},
+    {"op": "shell", "name": "ok"},
+    ["not", "a", "dict"],
+])
+def test_helper_rejects_bad_input(fake_tool, req):
+    r = vh.dispatch(req)
+    assert r["ok"] is False
+    assert not any(e[0] == "criar" for e in fake_tool.LOG)
+
+
+STRONG = "Correct-Horse-Battery-77"
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch, fake_tool):
+    obs = tmp_path / "observed"; obs.mkdir()
+    monkeypatch.setenv("FWC_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("FWC_OBSERVED_DIR", str(obs))
+    monkeypatch.setattr(vh, "client", lambda req, path=None, timeout=120: json.loads(json.dumps(vh.dispatch(req))))
+    from fwcontrol.settings import Settings
+    from fwcontrol.api.app import create_app
+    app = create_app(Settings(state_dir=str(tmp_path / "state"), observed_dir=str(obs)))
+    pw = app.state.fwc.identity.bootstrap_admin()
+    c = TestClient(app, base_url="https://testserver")
+    h = lambda: {"X-CSRF-Token": c.cookies.get("fwc_csrf")}
+    c.post("/api/v1/auth/login", json={"username": "admin", "password": pw})
+    c.post("/api/v1/auth/password", json={"current_password": pw, "new_password": STRONG}, headers=h())
+    secret = c.post("/api/v1/auth/mfa/enroll", headers=h()).json()["secret"]
+    assert c.post("/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(secret).now()}, headers=h()).status_code == 200
+    return c, h, app.state.fwc, secret
+
+
+def test_api_flow_create_download_revoke(api):
+    c, h, st, secret = api
+    u = c.get("/api/v1/vpn/users").json()
+    assert u["users"][0]["cn"] == "InfraMais-ana"
+    r = c.post("/api/v1/vpn/users", json={"name": "cliente.novo"}, headers=h())
+    if r.status_code == 403:                      # reautenticação exigida (janela de 15 min)
+        assert r.json()["code"] == "REAUTH_REQUIRED" if "code" in r.json() else True
+        nxt = pyotp.TOTP(secret).at(time.time() + 30)
+        assert c.post("/api/v1/auth/reauth", json={"password": STRONG, "totp_code": nxt}, headers=h()).status_code == 200
+        r = c.post("/api/v1/vpn/users", json={"name": "cliente.novo"}, headers=h())
+    assert r.status_code == 200, r.text
+    assert r.json() == {"created": "InfraMais-cliente.novo"}
+    d = c.post("/api/v1/vpn/users/cliente.novo/profile", headers=h())
+    assert d.status_code == 200 and "<key>" in d.text
+    assert d.headers["cache-control"] == "no-store" and 'filename="InfraMais-cliente.novo.ovpn"' in d.headers["content-disposition"]
+    assert c.post("/api/v1/vpn/users/ana/revoke", json={"reason": "cliente encerrou contrato"}, headers=h()).json()["revoked"] == "InfraMais-ana"
+    assert c.post("/api/v1/vpn/users/ana/revoke", json={"reason": "de novo"}, headers=h()).status_code == 422
+    assert c.post("/api/v1/vpn/users", json={"name": "x y"}, headers=h()).status_code == 422
+    rows = st.db.conn().execute("SELECT action, result, target FROM audit WHERE action LIKE 'vpn.user.%' ORDER BY id").fetchall()
+    acts = [tuple(r) for r in rows]
+    assert ("vpn.user.create", "SUCCESS", "InfraMais-cliente.novo") in acts
+    assert ("vpn.user.profile.download", "SUCCESS", "InfraMais-cliente.novo") in acts
+    assert ("vpn.user.revoke", "SUCCESS", "InfraMais-ana") in acts
+    dump = json.dumps([list(r) for r in st.db.conn().execute("SELECT * FROM audit").fetchall()])
+    assert "PRIVATE" not in dump                      # o conteúdo do perfil nunca vai para a auditoria
+
+
+def test_gate_catalog_marks_lifecycle_authorized():
+    from fwcontrol import gate
+    g = {x["name"]: x for x in gate.gate_catalog()}
+    assert g["VPN_CLIENT_LIFECYCLE"]["state"] == "AUTHORIZED"

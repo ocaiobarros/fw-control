@@ -36,3 +36,16 @@ Ver docs/runbooks/VPN-AD-infra-ad.md. Fingerprint PRE-VPNAD-20261121T225225 × P
 - Fingerprint POST-VPNAD-* × FINAL-*: só `config_manifest` — PKI `index.txt` e `infra-crl.pem` alterados (revogação de certificado) e
   `/usr/local/sbin/aplicar-vpn-ad.sh` removido. Feito fora do FIREWALL CONTROL (o produto não escreve na PKI); consistente com a revogação
   sugerida de `InfraMais-ad.alex.cristaldo` e a remoção do script não usado. Rede/regras/rotas/módulos: inalterados.
+
+## CHG-004 — Criar/revogar/baixar usuários da VPN por certificado pela web (2026-11-23, autorizado pelo owner)
+- Pedido do owner: "em VPN eu preciso conseguir revogar e criar novos certificados para novos usuarios na web" / "eu quero revogar e criar via web".
+- Implementação: serviço novo `fw-control-vpn-pki-helper` (socket AF_UNIX root:fw-control 0660; root SEM capabilities; escrita só em
+  /etc/openvpn/infra-pki, /etc/openvpn/server, /var/lib/mooo-vpn; rede só 127.0.0.1). Reusa `/usr/local/sbin/mooo-vpn` (mesmo procedimento
+  usado pelo painel antigo e pela CLI: easy-rsa 3, CRL publicada, kill só da sessão revogada na gerência 7505, registro em acoes.log como
+  `<usuario>@fwcontrol`). NUNCA reinicia/recarrega o OpenVPN.
+- API: GET/POST /api/v1/vpn/users, POST /vpn/users/{nome}/revoke, POST /vpn/users/{nome}/profile — vpn.write + reautenticação (senha+TOTP,
+  janela 15 min) + auditoria (sem conteúdo do perfil). Gate VPN_CLIENT_LIFECYCLE marcado AUTHORIZED.
+- Validação antes de instalar: fluxo completo (criar → baixar → revogar → CRL) sob o MESMO sandbox systemd, numa CÓPIA da PKI com gerência
+  apontada para porta vazia; cópia apagada em seguida. Produção: index.txt/CRL com hashes idênticos antes/depois da instalação 0.1.22;
+  fingerprint NO UNAUTHORIZED CHANGE; PIDs da VPN 1032/1205211 inalterados. 154 testes backend, 42 frontend.
+- Painel antigo (mooo-vpn-painel :9443) continua funcionando; os dois usam a mesma CA e o mesmo registro.

@@ -1,16 +1,18 @@
 /*
  * VPN (OpenVPN real do host). Tabs: Overview · Clientes · Sessões · Certificados · CA · Revogação · Servidor · Logs.
- * Gate VPN_CLIENT_LIFECYCLE fechado: criar/revogar executam DRY-RUN do procedimento real (mooo-vpn). Mesma UX do fluxo futuro.
+ * Gate VPN_CLIENT_LIFECYCLE AUTORIZADO (owner, 2026-11-23): criar/revogar/baixar .ovpn REAIS via fw-control-vpn-pki-helper (mooo-vpn).
  * Nunca exibe chave privada nem segredo: só metadados públicos e "presente".
  */
 import * as Dialog from '@radix-ui/react-dialog';
 import {
-  AlertTriangle, BadgeCheck, Ban, ChevronRight, Clock, FileKey2, KeyRound, Network, Play, Search, Server, ShieldCheck, Users, Wifi, X, type LucideIcon,
+  AlertTriangle, BadgeCheck, Ban, Clock, Download, FileKey2, KeyRound, Network, Search, Server, ShieldCheck, UserPlus, Users, Wifi, X, type LucideIcon,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useObservedVpn, useVpnDryRun } from '../../api/observed';
+import { useQueryClient } from '@tanstack/react-query';
+import { downloadVpnProfile, useObservedVpn, useVpnUserCreate, useVpnUserRevoke, useVpnUsers, type VpnUserRow } from '../../api/observed';
+import { isApiError } from '../../lib/api';
 import { VpnAdPanel } from './VpnAd';
 import type { VpnCertView, VpnClientView, VpnFullView, VpnSession } from '../../api/types';
 import { ErrorState } from '../../design-system';
@@ -25,7 +27,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id'];
 const ease = [0.22, 1, 0.36, 1] as const;
 const STATUS_SEM: Record<string, Sem> = { ACTIVE: 'allow', OFFLINE: 'unknown', REVOKED: 'drop', EXPIRED: 'drop', EXPIRING: 'alert', VALID: 'allow' };
-const GATE_TIP = 'VPN_CLIENT_LIFECYCLE não autorizado: a ação roda como SIMULAÇÃO do procedimento real (nada é executado).';
+const GATE_TIP = 'VPN_CLIENT_LIFECYCLE autorizado pelo owner (23/11/2026): criar, revogar e baixar usam o mesmo procedimento do mooo-vpn. Toda ação pede reautenticação e fica na auditoria.';
 
 export default function VpnPage() {
   const params = useParams();
@@ -36,18 +38,22 @@ export default function VpnPage() {
   const [wizard, setWizard] = useState(false);
   const [revoke, setRevoke] = useState<VpnClientView | null>(null);
   const [client, setClient] = useState<VpnClientView | null>(null);
+  const users = useVpnUsers();
+  // estado AO VIVO da PKI (helper) sobrepõe o observado (coletado a cada ~60 s): revogar/criar aparece na hora
+  const live = useMemo(() => new Map((users.data?.users ?? []).map((u) => [u.cn, u])), [users.data]);
+  const activeSet = useMemo(() => new Set((users.data?.users ?? []).filter((u) => u.state === 'ativo').map((u) => u.cn)), [users.data]);
   return (
     <div className="mx-auto flex max-w-[1800px] flex-col gap-3 px-4 pb-24 pt-4">
       <header className="flex flex-wrap items-center gap-3">
         <span className="grid size-9 place-items-center rounded-lg bg-surface-2 text-fg-strong shadow-[inset_0_0_0_1px_var(--border-subtle)]"><KeyRound className="size-[18px]" /></span>
         <div className="min-w-0">
           <h1 className="m-0 text-[18px] font-semibold tracking-tight text-fg-strong">VPN</h1>
-          <p className="m-0 text-[12.5px] text-fg-secondary">OpenVPN real do host: clientes, sessões, certificados, CA e revogação. Criação/revogação em modo simulação.</p>
+          <p className="m-0 text-[12.5px] text-fg-secondary">OpenVPN real do host: crie e revogue usuários, baixe o arquivo .ovpn, veja sessões, certificados, CA e revogação.</p>
         </div>
         <span className="flex-1" />
-        <Tip content={GATE_TIP}><span><SemBadge sem="inspect">vpn client management · observe only</SemBadge></span></Tip>
-        <button type="button" onClick={() => setWizard(true)} className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-[12.5px] font-medium text-[var(--fg-on-accent)] hover:bg-[var(--accent-hover)]">
-          <Play className="size-3.5" /> Simular novo cliente
+        <Tip content={GATE_TIP}><span><SemBadge sem="allow">gerenciamento de usuários ativo</SemBadge></span></Tip>
+        <button type="button" onClick={() => setWizard(true)} className="flex h-9 items-center gap-1.5 rounded-md bg-accent px-3.5 text-[13px] font-medium text-[var(--fg-on-accent)] hover:bg-[var(--accent-hover)]">
+          <UserPlus className="size-4" /> Novo usuário
         </button>
       </header>
       <nav className="sticky top-[var(--topbar-h)] z-[5] -mx-4 flex items-center gap-0.5 overflow-x-auto border-b border-subtle bg-[color-mix(in_oklab,var(--canvas)_92%,transparent)] px-4 backdrop-blur" role="tablist" aria-label="VPN">
@@ -65,14 +71,14 @@ export default function VpnPage() {
       {q.data && !v && <Empty icon={Server} title="Visão da VPN indisponível" why="O backend instalado ainda não fornece a visão consolidada." next="Atualize o pacote." />}
       {v && tab === 'overview' && <Overview v={v} onTab={(t) => nav(`/vpn/${t}`)} />}
       {tab === 'ad' && <VpnAdPanel />}
-      {v && tab === 'clients' && <Clients v={v} onRevoke={setRevoke} onOpen={setClient} />}
+      {v && tab === 'clients' && <Clients v={v} live={live} onRevoke={setRevoke} onOpen={setClient} onNew={() => setWizard(true)} />}
       {v && tab === 'sessions' && <Sessions v={v} />}
       {v && tab === 'certificates' && <Certificates v={v} onOpen={(c) => setClient(v.clients.find((x) => x.serial === c.serial) ?? null)} />}
       {v && tab === 'ca' && <CaView v={v} />}
       {v && tab === 'revocation' && <Revocation v={v} />}
       {v && tab === 'server' && <ServerView v={v} />}
       {tab === 'logs' && <Empty icon={Clock} title="Logs do OpenVPN: NOT AVAILABLE ainda" why="O visualizador read-only do journald do host (bloco B) ainda não foi implementado; nada é inventado aqui." next="Quando existir, esta aba abrirá filtrada em openvpn-server@infra e no cliente selecionado." />}
-      <ClientWizard open={wizard} onClose={() => setWizard(false)} v={v} procedure={q.data?.procedure ?? ''} />
+      <NewUserDialog open={wizard} onClose={() => setWizard(false)} existing={activeSet} />
       <RevokeDialog client={revoke} onClose={() => setRevoke(null)} />
       <ClientDrawer client={client} onClose={() => setClient(null)} onRevoke={(c) => { setClient(null); setRevoke(c); }} />
     </div>
@@ -148,7 +154,9 @@ function VpnTopology({ v }: { v: VpnFullView }) {
 }
 
 /* ------------------------------------------------------------------ Clientes */
-function Clients({ v, onRevoke, onOpen }: { v: VpnFullView; onRevoke: (c: VpnClientView) => void; onOpen: (c: VpnClientView) => void }) {
+function Clients({ v: v0, live, onRevoke, onOpen, onNew }: { v: VpnFullView; live: Map<string, VpnUserRow>; onRevoke: (c: VpnClientView) => void; onOpen: (c: VpnClientView) => void; onNew: () => void }) {
+  const v = useMemo(() => ({ ...v0, clients: v0.clients.map((c) => (live.get(c.common_name)?.state === 'revogado' && c.status !== 'REVOKED' ? { ...c, status: 'REVOKED' as VpnClientView['status'], certificate_status: 'REVOKED' as VpnClientView['certificate_status'], sessions: [] } : c)) }), [v0, live]);
+  const fresh = useMemo(() => [...live.values()].filter((u) => u.state === 'ativo' && !v0.clients.some((c) => c.common_name === u.cn && c.status !== 'REVOKED')), [live, v0]);
   const [q, setQ] = useState('');
   const [st, setSt] = useState<string>('ALL');
   const RANK: Record<string, number> = { ACTIVE: 0, EXPIRING: 1, OFFLINE: 2, EXPIRED: 3, REVOKED: 4 };
@@ -157,7 +165,14 @@ function Clients({ v, onRevoke, onOpen }: { v: VpnFullView; onRevoke: (c: VpnCli
   const counts = useMemo(() => v.clients.reduce<Record<string, number>>((a, c) => ({ ...a, [c.status]: (a[c.status] ?? 0) + 1 }), {}), [v]);
   return (
     <div className="space-y-2">
+      {fresh.length > 0 && (
+        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-center gap-2 rounded-md p-2 text-[12px]" style={{ background: 'var(--allow-bg)' }}>
+          <BadgeCheck className="size-4 text-allow" /><span className="text-fg-secondary">Recém-criados (os detalhes completos aparecem na lista em até 1 minuto):</span>
+          {fresh.map((u) => <span key={u.cn} className="flex items-center gap-1 font-mono text-fg-strong">{u.cn}<DownloadButton name={u.cn} label="Baixar" /></span>)}
+        </motion.div>
+      )}
       <Toolbar q={q} setQ={setQ} placeholder="Cliente, CN, IP real/virtual, serial…">
+        <button type="button" onClick={onNew} className="flex h-7 items-center gap-1 rounded-md bg-accent px-2.5 text-[11.5px] font-medium text-[var(--fg-on-accent)]"><UserPlus className="size-3.5" /> Novo usuário</button>
         {['ALL', 'ACTIVE', 'OFFLINE', 'EXPIRING', 'EXPIRED', 'REVOKED'].map((s) => (
           <button key={s} type="button" aria-pressed={st === s} onClick={() => setSt(s)}
             className={cn('h-7 rounded-md px-2 font-mono text-[10.5px] font-semibold', st === s ? 'bg-accent text-[var(--fg-on-accent)]' : 'bg-surface-2 text-fg-secondary shadow-[inset_0_0_0_1px_var(--border-subtle)]')}>
@@ -165,12 +180,12 @@ function Clients({ v, onRevoke, onOpen }: { v: VpnFullView; onRevoke: (c: VpnCli
           </button>
         ))}
       </Toolbar>
-      <Table cols="minmax(170px,1.3fr) 92px 76px 70px 140px 118px 150px 92px 120px" head={['Cliente', 'Status', 'Cert.', 'Dias', 'Conectado desde', 'IP virtual', 'IP real', 'RX', 'Ações']}>
+      <Table cols="minmax(170px,1.3fr) 92px 76px 70px 140px 118px 150px 92px 170px" head={['Cliente', 'Status', 'Cert.', 'Dias', 'Conectado desde', 'IP virtual', 'IP real', 'RX', 'Ações']}>
         {rows.map((c) => {
           const s = c.sessions[0];
           return (
             <div key={c.serial} role="row" tabIndex={0} onClick={() => onOpen(c)} onKeyDown={(e) => e.key === 'Enter' && onOpen(c)}
-              className="grid h-[32px] cursor-pointer items-center gap-2 border-b border-subtle px-3 text-[12px] hover:bg-[var(--hover)]" style={{ gridTemplateColumns: 'minmax(170px,1.3fr) 92px 76px 70px 140px 118px 150px 92px 120px' }}>
+              className="grid h-[32px] cursor-pointer items-center gap-2 border-b border-subtle px-3 text-[12px] hover:bg-[var(--hover)]" style={{ gridTemplateColumns: 'minmax(170px,1.3fr) 92px 76px 70px 140px 118px 150px 92px 170px' }}>
               <span className="flex min-w-0 items-center gap-2"><StatusDot sem={STATUS_SEM[c.status]} live={c.status === 'ACTIVE'} /><span className="truncate font-mono text-fg-strong">{c.common_name}</span></span>
               <SemBadge sem={STATUS_SEM[c.status]}>{c.status}</SemBadge>
               <span className="font-mono text-[11px] text-fg-secondary">{c.certificate_status}</span>
@@ -180,8 +195,9 @@ function Clients({ v, onRevoke, onOpen }: { v: VpnFullView; onRevoke: (c: VpnCli
               <span className="truncate font-mono text-[11.5px] text-fg-secondary">{s?.real_address ?? '—'}</span>
               <span className="font-mono text-[11px] text-fg-secondary">{s ? `↓${bytes(s.bytes_received)}` : '—'}</span>
               <span className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                {c.status !== 'REVOKED' && c.status !== 'EXPIRED' && <DownloadButton name={c.common_name} label="Baixar" />}
                 {c.status !== 'REVOKED' && (
-                  <Tip content={GATE_TIP}><button type="button" onClick={() => onRevoke(c)} className="rounded px-1.5 py-0.5 text-[11.5px] text-drop hover:bg-[var(--drop-bg)]">Revogar (simular)</button></Tip>
+                  <button type="button" onClick={() => onRevoke(c)} className="rounded px-1.5 py-0.5 text-[11.5px] text-drop hover:bg-[var(--drop-bg)]">Revogar</button>
                 )}
               </span>
             </div>
@@ -327,111 +343,120 @@ function ServerView({ v }: { v: VpnFullView }) {
 }
 
 /* ------------------------------------------------------------------ Wizard (dry-run) */
-const STEPS = ['Identidade', 'Certificado', 'Acesso', 'Rotas', 'DNS', 'Perfil', 'Revisão'];
-function ClientWizard({ open, onClose, v, procedure }: { open: boolean; onClose: () => void; v?: VpnFullView; procedure: string }) {
-  const [step, setStep] = useState(0);
+/* ------------------------------------------------------------------ Novo usuário (REAL, via mooo-vpn) */
+const NAME_OK = /^[A-Za-z0-9._-]{2,40}$/;
+const inputCls = 'h-9 w-full rounded-md bg-surface-2 px-2 font-mono text-[13px] text-fg-strong shadow-[inset_0_0_0_1px_var(--border-subtle)] outline-none focus:shadow-[inset_0_0_0_1px_var(--focus-ring)]';
+
+function DownloadButton({ name, primary = false, label = 'Baixar .ovpn' }: { name: string; primary?: boolean; label?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  return (
+    <span className="inline-flex flex-col">
+      <button type="button" disabled={busy} onClick={async (e) => { e.stopPropagation(); setBusy(true); setErr(null); try { await downloadVpnProfile(name); } catch (x) { setErr(x); } finally { setBusy(false); } }}
+        className={cn('inline-flex items-center gap-1.5 rounded-md font-medium disabled:opacity-50', primary ? 'h-9 bg-accent px-4 text-[13px] text-[var(--fg-on-accent)] hover:bg-[var(--accent-hover)]' : 'px-1.5 py-0.5 text-[11.5px] text-info hover:bg-[var(--hover)]')}>
+        <Download className={primary ? 'size-4' : 'size-3.5'} /> {busy ? 'Baixando…' : label}
+      </button>
+      {err ? <span className="text-[11px] text-drop">{isApiError(err) ? err.detail || err.title : 'falha no download'}</span> : null}
+    </span>
+  );
+}
+
+function NewUserDialog({ open, onClose, existing }: { open: boolean; onClose: () => void; existing: Set<string> }) {
   const [name, setName] = useState('');
-  const [desc, setDesc] = useState('');
-  const m = useVpnDryRun();
-  const valid = /^[A-Za-z0-9._-]{2,40}$/.test(name.replace(/^InfraMais-/, ''));
-  const exists = v?.clients.some((c) => c.common_name === `InfraMais-${name.replace(/^InfraMais-/, '')}`);
-  const close = () => { onClose(); setStep(0); setName(''); setDesc(''); m.reset(); };
+  const [reason, setReason] = useState('');
+  const m = useVpnUserCreate();
+  const qc = useQueryClient();
+  const bare = name.trim().replace(/^InfraMais-/, '');
+  const valid = NAME_OK.test(bare);
+  const exists = existing.has(`InfraMais-${bare}`);
+  const close = () => { setName(''); setReason(''); m.reset(); onClose(); };
   return (
-    <Sheet open={open} onClose={close} title="Novo cliente VPN" subtitle="Simulação do procedimento real (gate fechado)">
-      <ol className="mb-4 flex flex-wrap gap-1">
-        {STEPS.map((s, i) => (
-          <li key={s}><button type="button" disabled={i > 0 && !valid} onClick={() => setStep(i)} className={cn('flex h-7 items-center gap-1.5 rounded-md px-2 text-[11.5px]', i === step ? 'bg-[var(--active)] text-fg-strong' : 'text-fg-tertiary hover:text-fg disabled:opacity-50')}>
-            <span className={cn('grid size-4 place-items-center rounded-full font-mono text-[9.5px]', i < step ? 'bg-allow text-[var(--fg-on-accent)]' : 'bg-surface-3')}>{i + 1}</span>{s}
-          </button></li>
-        ))}
-      </ol>
-      <AnimatePresence mode="wait">
-        <motion.div key={step} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.16 }} className="space-y-3 text-[12.5px]">
-          {step === 0 && (
-            <>
-              <Field label="Nome do cliente" hint="Vira o CN InfraMais-<nome> (padrão do mooo-vpn).">
-                <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="joaosilva" className="h-8 w-full rounded-md bg-surface-2 px-2 font-mono text-[12.5px] text-fg-strong shadow-[inset_0_0_0_1px_var(--border-subtle)] outline-none focus:shadow-[inset_0_0_0_1px_var(--focus-ring)]" />
-              </Field>
-              {name && !valid && <p className="m-0 text-drop">2–40 caracteres: letras, números, . _ -</p>}
-              {exists && <p className="m-0 text-alert">Já existe um certificado com este CN.</p>}
-              <Field label="Descrição (opcional)"><input value={desc} onChange={(e) => setDesc(e.target.value)} className="h-8 w-full rounded-md bg-surface-2 px-2 text-[12.5px] shadow-[inset_0_0_0_1px_var(--border-subtle)] outline-none" /></Field>
-            </>
-          )}
-          {step === 1 && (
-            <ul className="space-y-1.5"><Row k="Modo" v="Gerar novo certificado (easy-rsa build-client-full, nopass)" /><Row k="CA" v={v?.ca?.subject ?? 'N/A'} extra={v?.ca?.not_after ? `até ${when(v.ca.not_after)}` : undefined} />
-              <Row k="Chave" v={`EC ${v?.ca?.curve ?? 'prime256v1'}`} extra="igual ao procedimento atual" /><Row k="Validade" v="3650 dias" extra="procedimento atual" /><Row k="Uso" v="TLS client auth (cliente VPN)" /></ul>
-          )}
-          {step === 2 && <p className="m-0 text-fg-secondary">Acesso por cliente não é diferenciado hoje (sem ccd por cliente observado): o cliente recebe as rotas do servidor e as políticas de firewall da origem <span className="font-mono">tun0</span> / {v?.server?.network ?? 'pool VPN'} se aplicam. <a className="text-info" href="/firewall/rules?q=tun0">Ver regras do tun0 →</a></p>}
-          {step === 3 && <ul className="space-y-1.5">{(v?.server?.pushed_routes.length ? v.server.pushed_routes : ['nenhuma']).map((r) => <Row key={r} k="Rota empurrada" v={r} extra="herdada do servidor" />)}</ul>}
-          {step === 4 && <ul className="space-y-1.5">{(v?.server?.pushed_dns.length ? v.server.pushed_dns : ['nenhum']).map((r) => <Row key={r} k="DNS" v={r} extra="herdado do servidor" />)}</ul>}
-          {step === 5 && (
-            <div className="rounded-md p-3" style={{ background: 'var(--alert-bg)' }}>
-              <p className="m-0 font-medium text-alert">Este perfil contém material de autenticação. Trate como credencial.</p>
-              <p className="m-0 mt-1 text-fg-secondary">Formato: <span className="font-mono">.ovpn</span> com certificado e chave do cliente inline. Download futuro: link de uso único, com expiração e auditoria. QR não se aplica a .ovpn.</p>
-            </div>
-          )}
-          {step === 6 && (
-            <div className="space-y-3">
-              <ul className="space-y-1.5"><Row k="CN" v={`InfraMais-${name.replace(/^InfraMais-/, '')}`} /><Row k="Procedimento" v={procedure || 'mooo-vpn'} /><Row k="Execução" v="DRY-RUN (nada será criado)" /></ul>
-              <button type="button" disabled={!valid || m.isPending} onClick={() => m.mutate({ action: 'create', name })} className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-[12.5px] font-medium text-[var(--fg-on-accent)] disabled:opacity-50">
-                <Play className="size-3.5" /> {m.isPending ? 'Simulando…' : 'Simular criação'}
-              </button>
-              {m.error && <ErrorState error={m.error} what="simular" />}
-              {m.data && <DryRunResult d={m.data} />}
-            </div>
-          )}
-        </motion.div>
-      </AnimatePresence>
-      <footer className="mt-5 flex items-center justify-between border-t border-subtle pt-3">
-        <button type="button" disabled={step === 0} onClick={() => setStep((s) => s - 1)} className="h-8 rounded-md px-3 text-[12.5px] text-fg-secondary hover:bg-[var(--hover)] disabled:opacity-40">Voltar</button>
-        {step < STEPS.length - 1 && <button type="button" disabled={!valid} onClick={() => setStep((s) => s + 1)} className="flex h-8 items-center gap-1 rounded-md bg-surface-3 px-3 text-[12.5px] text-fg-strong disabled:opacity-40">Próximo <ChevronRight className="size-3.5" /></button>}
-      </footer>
-    </Sheet>
+    <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/55" />
+        <Dialog.Content aria-describedby={undefined} className="fixed left-1/2 top-1/2 z-[61] max-h-[85vh] w-[min(520px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-strong bg-surface-1 p-5 shadow-[var(--shadow-float)]">
+          <Dialog.Title className="m-0 flex items-center gap-2 text-[16px] font-semibold text-fg-strong"><UserPlus className="size-4 text-accent" /> Novo usuário da VPN</Dialog.Title>
+          <AnimatePresence mode="wait">
+            {!m.data ? (
+              <motion.form key="form" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="mt-4 space-y-3 text-[12.5px]"
+                onSubmit={(e) => { e.preventDefault(); if (valid && !exists) m.mutate({ name: bare, reason: reason.trim() || undefined }, { onSuccess: () => { void qc.invalidateQueries({ queryKey: ['vpn', 'users'] }); void qc.invalidateQueries({ queryKey: ['obs', 'vpn'] }); } }); }}>
+                <Field label="Nome do usuário" hint="Vira o certificado InfraMais-<nome>. Letras, números, ponto, hífen ou _ (2 a 40).">
+                  <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="ex.: joaosilva" className={inputCls} />
+                </Field>
+                {name && !valid && <p className="m-0 text-drop">Nome inválido: use só letras, números, ponto, hífen ou _ (2 a 40).</p>}
+                {exists && <p className="m-0 text-alert">Já existe um certificado ATIVO com esse nome. Revogue antes ou escolha outro nome.</p>}
+                <Field label="Observação (opcional)" hint="Fica registrada na auditoria (ex.: empresa / chamado).">
+                  <input value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} placeholder="ex.: cliente Fulano, chamado 123" />
+                </Field>
+                <p className="m-0 text-[11.5px] text-fg-tertiary">Mesma CA e mesmo procedimento do painel antigo (mooo-vpn). A VPN não é reiniciada. Pode pedir sua senha + código do autenticador.</p>
+                {m.error && <ErrorState error={m.error} what="criar o usuário" />}
+                <div className="flex justify-end gap-2 pt-1">
+                  <Dialog.Close className="h-9 rounded-md px-3 text-fg-secondary hover:bg-[var(--hover)]">Cancelar</Dialog.Close>
+                  <button type="submit" disabled={!valid || exists || m.isPending} className="flex h-9 items-center gap-1.5 rounded-md bg-accent px-4 font-medium text-[var(--fg-on-accent)] disabled:opacity-50">
+                    <UserPlus className="size-4" /> {m.isPending ? 'Criando certificado…' : 'Criar usuário'}
+                  </button>
+                </div>
+              </motion.form>
+            ) : (
+              <motion.div key="done" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} className="mt-4 space-y-3 text-[12.5px]">
+                <div className="flex items-center gap-2 rounded-md p-3" style={{ background: 'var(--allow-bg)' }}>
+                  <BadgeCheck className="size-5 text-allow" />
+                  <div><div className="font-medium text-fg-strong">Usuário criado: <span className="font-mono">{m.data.created}</span></div>
+                    <div className="text-fg-secondary">Baixe o arquivo e importe no OpenVPN (Windows: OpenVPN GUI / Connect · Mac e celular: OpenVPN Connect).</div></div>
+                </div>
+                <DownloadButton name={m.data.created} primary label={`Baixar ${m.data.created}.ovpn`} />
+                <p className="m-0 rounded-md p-2 text-[11.5px] text-alert" style={{ background: 'var(--alert-bg)' }}>O arquivo contém a chave de acesso do usuário: entregue só para a pessoa, por canal privado (nunca em grupo).</p>
+                <div className="flex justify-end"><Dialog.Close className="h-9 rounded-md px-3 text-fg-secondary hover:bg-[var(--hover)]">Fechar</Dialog.Close></div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
-function DryRunResult({ d }: { d: { executed: false; possible: boolean; cn: string; reason?: string; steps: { order: number; description: string; command: string; files: string[]; effect: string }[] } }) {
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap gap-1.5"><SemBadge sem="candidate">executed: false</SemBadge><SemBadge sem="unknown">{d.cn}</SemBadge>{!d.possible && <SemBadge sem="alert">não possível</SemBadge>}</div>
-      {!d.possible && d.reason && <p className="m-0 text-alert">{d.reason}</p>}
-      <ol className="m-0 list-none space-y-2 p-0">
-        {d.steps.map((s) => (
-          <motion.li key={s.order} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: s.order * 0.05 }} className="rounded-md bg-surface-2 p-2 shadow-[inset_0_0_0_1px_var(--border-subtle)]">
-            <div className="text-[12.5px] font-medium text-fg-strong">{s.order}. {s.description}</div>
-            <pre className="m-0 mt-1 overflow-auto font-mono text-[11px] text-fg">{s.command}</pre>
-            <div className="mt-1 text-[11px] text-fg-tertiary">Arquivos: {s.files.join('; ') || '—'} · Efeito: {s.effect}</div>
-          </motion.li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ Revogar (dry-run) */
+/* ------------------------------------------------------------------ Revogar (REAL) */
 function RevokeDialog({ client, onClose }: { client: VpnClientView | null; onClose: () => void }) {
   const [reason, setReason] = useState('');
-  const m = useVpnDryRun();
-  const close = () => { setReason(''); m.reset(); onClose(); };
+  const [confirm, setConfirm] = useState('');
+  const m = useVpnUserRevoke();
+  const qc = useQueryClient();
+  const close = () => { setReason(''); setConfirm(''); m.reset(); onClose(); };
+  const bare = client?.common_name.replace(/^InfraMais-/, '') ?? '';
   return (
     <Dialog.Root open={!!client} onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/55" />
-        <Dialog.Content aria-describedby={undefined} className="fixed left-1/2 top-1/2 z-[61] max-h-[85vh] w-[min(560px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-strong bg-surface-1 p-4 shadow-[var(--shadow-float)]">
+        <Dialog.Content aria-describedby={undefined} className="fixed left-1/2 top-1/2 z-[61] max-h-[85vh] w-[min(540px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-strong bg-surface-1 p-5 shadow-[var(--shadow-float)]">
           {client && (
             <div className="space-y-3 text-[12.5px]">
-              <Dialog.Title className="m-0 flex items-center gap-2 text-[15px] font-semibold text-fg-strong"><Ban className="size-4 text-drop" /> Revogar cliente (simulação)</Dialog.Title>
-              <ul className="space-y-1.5"><Row k="Cliente" v={client.common_name} /><Row k="Certificado" v={client.serial} /><Row k="Sessões ativas" v={String(client.sessions.length)} extra={client.sessions.length ? 'seriam desconectadas (kill na gerência)' : undefined} /></ul>
-              <p className="m-0 text-fg-secondary">Fluxo real futuro: REQUEST → DRY RUN → APPROVE → BACKUP → REVOKE → CRL UPDATE → VERIFY → DISCONNECT → AUDIT.</p>
-              <label className="block"><span className="mb-1 block text-[11.5px] text-fg-tertiary">Motivo (obrigatório)</span>
-                <input value={reason} onChange={(e) => setReason(e.target.value)} className="h-8 w-full rounded-md bg-surface-2 px-2 shadow-[inset_0_0_0_1px_var(--border-subtle)] outline-none" placeholder="ex.: colaborador desligado" /></label>
-              <div className="flex justify-end gap-2">
-                <Dialog.Close className="h-8 rounded-md px-3 text-fg-secondary hover:bg-[var(--hover)]">Cancelar</Dialog.Close>
-                <button type="button" disabled={reason.trim().length < 3 || m.isPending} onClick={() => m.mutate({ action: 'revoke', name: client.common_name.replace(/^InfraMais-/, '') })}
-                  className="flex h-8 items-center gap-1.5 rounded-md bg-drop px-3 font-medium text-[var(--fg-on-accent)] disabled:opacity-50"><Play className="size-3.5" /> Simular revogação</button>
-              </div>
-              {m.error && <ErrorState error={m.error} what="simular a revogação" />}
-              {m.data && <DryRunResult d={m.data} />}
+              <Dialog.Title className="m-0 flex items-center gap-2 text-[16px] font-semibold text-fg-strong"><Ban className="size-4 text-drop" /> Revogar acesso</Dialog.Title>
+              {!m.data ? (
+                <>
+                  <ul className="space-y-1.5"><Row k="Usuário" v={client.common_name} /><Row k="Certificado" v={client.serial} />
+                    <Row k="Conectado agora" v={client.sessions.length ? `sim (${client.sessions[0].real_address})` : 'não'} extra={client.sessions.length ? 'a sessão cai na hora' : undefined} /></ul>
+                  <p className="m-0 text-fg-secondary">O certificado é revogado na CA, a lista de revogados (CRL) é atualizada e a sessão deste usuário é encerrada. Os outros usuários não são afetados e a VPN não é reiniciada. <b className="text-fg-strong">Não dá para desfazer</b> — para voltar, crie um novo certificado.</p>
+                  <label className="block"><span className="mb-1 block text-[11.5px] text-fg-tertiary">Motivo (obrigatório)</span>
+                    <input value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} placeholder="ex.: fim do contrato / troca de certificado" /></label>
+                  <label className="block"><span className="mb-1 block text-[11.5px] text-fg-tertiary">Digite <span className="font-mono text-fg-strong">{bare}</span> para confirmar</span>
+                    <input value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputCls} /></label>
+                  {m.error && <ErrorState error={m.error} what="revogar" />}
+                  <div className="flex justify-end gap-2">
+                    <Dialog.Close className="h-9 rounded-md px-3 text-fg-secondary hover:bg-[var(--hover)]">Cancelar</Dialog.Close>
+                    <button type="button" disabled={reason.trim().length < 3 || confirm.trim() !== bare || m.isPending}
+                      onClick={() => m.mutate({ name: bare, reason: reason.trim() }, { onSuccess: () => { void qc.invalidateQueries({ queryKey: ['vpn', 'users'] }); void qc.invalidateQueries({ queryKey: ['obs', 'vpn'] }); } })}
+                      className="flex h-9 items-center gap-1.5 rounded-md bg-drop px-4 font-medium text-[var(--fg-on-accent)] disabled:opacity-50"><Ban className="size-4" /> {m.isPending ? 'Revogando…' : 'Revogar agora'}</button>
+                  </div>
+                </>
+              ) : (
+                <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} className="space-y-3">
+                  <div className="flex items-center gap-2 rounded-md p-3" style={{ background: 'var(--drop-bg)' }}>
+                    <BadgeCheck className="size-5 text-drop" /><div className="font-medium text-fg-strong"><span className="font-mono">{m.data.revoked}</span> revogado. Não conecta mais.</div>
+                  </div>
+                  <div className="flex justify-end"><Dialog.Close className="h-9 rounded-md px-3 text-fg-secondary hover:bg-[var(--hover)]">Fechar</Dialog.Close></div>
+                </motion.div>
+              )}
             </div>
           )}
         </Dialog.Content>
@@ -455,7 +480,12 @@ function ClientDrawer({ client, onClose, onRevoke }: { client: VpnClientView | n
           </section>
           <section><h3 className="mb-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-fg-tertiary">Acesso de rede</h3>
             <a className="text-info" href={`/firewall/rules?q=tun0`}>Regras de firewall aplicáveis ao tun0 →</a></section>
-          {client.status !== 'REVOKED' && <button type="button" onClick={() => onRevoke(client)} className="h-8 rounded-md px-3 text-drop shadow-[inset_0_0_0_1px_var(--drop-line)] hover:bg-[var(--drop-bg)]">Revogar (simular)</button>}
+          {client.status !== 'REVOKED' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <DownloadButton name={client.common_name} primary label="Baixar .ovpn" />
+              <button type="button" onClick={() => onRevoke(client)} className="h-9 rounded-md px-3 text-drop shadow-[inset_0_0_0_1px_var(--drop-line)] hover:bg-[var(--drop-bg)]">Revogar</button>
+            </div>
+          )}
         </div>
       )}
     </Sheet>

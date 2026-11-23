@@ -85,6 +85,8 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | null | undefined>;
   ifMatch?: number | string;
   signal?: AbortSignal;
+  /** return the body as a Blob (file downloads) */
+  blob?: boolean;
   /** internal: already retried after re-auth */
   retried?: boolean;
 }
@@ -100,7 +102,7 @@ function url(path: string, query?: RequestOptions['query']): string {
 
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const method = opts.method ?? 'GET';
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: opts.blob ? '*/*' : 'application/json' };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET') {
     const csrf = readCookie('fwc_csrf') ?? csrfMemory;
@@ -124,6 +126,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   onConnectivity?.(true);
   if (res.ok) {
     if (res.status === 204) return undefined as T;
+    if (opts.blob) return (await res.blob()) as T;
     return (await res.json()) as T;
   }
   let problem: Problem = { status: res.status };
@@ -145,4 +148,16 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
 export function itemsOf<T>(x: { items?: T[] } | T[] | null | undefined): T[] {
   if (!x) return [];
   return Array.isArray(x) ? x : x.items ?? [];
+}
+
+/** Save a Blob as a file in the browser (download). */
+export function saveBlob(blob: Blob, filename: string): void {
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = u;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 1000);
 }

@@ -18,6 +18,11 @@ case "$1" in configure)
       install -d -o root -g fw-control -m 2750 /etc/fw-control/vpn-ad
       systemctl enable --now fw-control-ldap-helper.socket >/dev/null 2>&1 || true
       systemctl stop fw-control-ldap-helper.service >/dev/null 2>&1 || true
+      # helper da PKI da VPN por certificado (criar/revogar via web; autorizado pelo owner 2026-11-23)
+      if [ -x /usr/local/sbin/mooo-vpn ]; then
+        systemctl enable --now fw-control-vpn-pki-helper.socket >/dev/null 2>&1 || true
+        systemctl stop fw-control-vpn-pki-helper.service >/dev/null 2>&1 || true
+      fi
     fi
     echo "fw-control atualizado (OBSERVE_ONLY)."
   else

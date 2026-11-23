@@ -19,7 +19,8 @@ NETWORK_GATES = {g: False for g in ("INTERFACE_MANAGEMENT", "VLAN_MANAGEMENT", "
 # Catálogo canônico (sem duplicatas): QOS aparece uma vez; ROUTING agrupa STATIC/POLICY. phase=FUTURE = fora da fase atual.
 GATE_CATALOG = [
     {"name": "FIREWALL_POLICY", "group": "Segurança", "phase": "CURRENT"}, {"name": "NAT_POLICY", "group": "Segurança", "phase": "CURRENT"},
-    {"name": "VPN_CLIENT_LIFECYCLE", "group": "VPN", "phase": "CURRENT"},
+    {"name": "VPN_CLIENT_LIFECYCLE", "group": "VPN", "phase": "CURRENT", "authorized": True,
+     "note": "autorizado pelo owner em 2026-11-23: criar/revogar/baixar usuários da VPN por certificado pela web (via mooo-vpn)"},
     {"name": "VPN_AD_SESSION_DISCONNECT", "group": "VPN", "phase": "CURRENT", "authorized": True,
      "note": "ação única autorizada pelo owner (CHG-003): encerrar sessão na VPN com Active Directory (gerência 7506)"},
     {"name": "STATIC_ROUTING", "group": "Rede", "phase": "CURRENT"}, {"name": "POLICY_ROUTING", "group": "Rede", "phase": "CURRENT"},

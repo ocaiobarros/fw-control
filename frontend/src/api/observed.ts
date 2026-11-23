@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { api } from '../lib/api';
+import { api, saveBlob } from '../lib/api';
 import type {
   AsnRow, ComplianceObs, Drift, GeoRow, NetworkOwnership, Observed, ObservedInterface, ObservedNat, ObservedRoutes, ObservedRuleset,
   ObservedVpn, Ownership, NfWritersView, CollectorErrorGroup, DriftView, LdapConfig, LdapConfigView, LdapTest, ProtectionView, QosView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
@@ -32,6 +32,16 @@ export const useSessions = (f: SessionFilter) =>
 
 export const useProdExplain = () =>
   useMutation({ mutationFn: (body: Record<string, unknown>) => api<ProdExplain>('/observed/explain', { method: 'POST', body }) });
+export interface VpnUserRow { cn: string; name: string; state: 'ativo' | 'revogado' | 'vencido' | string; connected: boolean; real_ip?: string | null; vpn_ip?: string | null; since?: string | null }
+export const useVpnUsers = () => useQuery({ queryKey: ['vpn', 'users'], queryFn: () => api<{ users: VpnUserRow[]; prefix: string; remotes: string[]; procedure: string; gate: string }>('/vpn/users'), staleTime: 10_000 });
+export const useVpnUserCreate = () =>
+  useMutation({ mutationFn: (b: { name: string; reason?: string }) => api<{ created: string }>('/vpn/users', { method: 'POST', body: b }) });
+export const useVpnUserRevoke = () =>
+  useMutation({ mutationFn: (b: { name: string; reason: string }) => api<{ revoked: string; still_listed_connected?: boolean }>(`/vpn/users/${encodeURIComponent(b.name)}/revoke`, { method: 'POST', body: { reason: b.reason } }) });
+export const downloadVpnProfile = async (name: string) => {
+  const blob = await api<Blob>(`/vpn/users/${encodeURIComponent(name)}/profile`, { method: 'POST', blob: true });
+  saveBlob(blob, `${name.startsWith('InfraMais-') ? name : `InfraMais-${name}`}.ovpn`);
+};
 export const useVpnDryRun = () =>
   useMutation({ mutationFn: (body: { action: 'create' | 'revoke'; name: string }) => api<VpnDryRun>('/vpn/dry-run', { method: 'POST', body }) });
 
