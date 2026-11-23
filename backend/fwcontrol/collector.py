@@ -137,6 +137,23 @@ class Collector:
         self.prev_links = {}
         self.prev_ts = None
 
+    def _rule_hits(self, nft):
+        """Contadores por rule_id ao longo do tempo → último hit (aprox.) e UNUSED com base temporal."""
+        from . import rule_hits
+        from .importer import parse
+        from .rules_view import build
+        try:
+            rules = build(parse(nft))["rules"]
+            p = os.path.join(self.dir, "rule_hits.json")
+            prev = {}
+            if os.path.exists(p):
+                with open(p) as f:
+                    prev = json.load(f)["data"].get("rules", {})
+            st = rule_hits.update(prev, {r["id"]: r["packets"] for r in rules if r["counter_present"]}, time.time())
+            self.write("rule_hits", {"rules": st, "unused_min_s": rule_hits.UNUSED_MIN_S})
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            self.j.append("collector.error", {"op": "rule_hits", "error": str(e)[:200]})
+
     def _save_version(self, scope: str, tracker, text: str):
         from .versions import VersionStore
         try:
@@ -235,6 +252,7 @@ class Collector:
     def slow_cycle(self):
         nft = self._json("nft.ruleset.json", {"nftables": []})
         self.write("nft", nft)
+        self._rule_hits(nft)
         stateless = ro_op("nft.ruleset.stateless")
         self._drift(stateless)
         for name, op in [("routes4", "route4"), ("routes6", "route6"), ("rules4", "rule4"), ("rules6", "rule6"),

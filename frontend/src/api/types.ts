@@ -263,7 +263,8 @@ export interface ApplyResponse { tx?: string; result: string; stage?: string; ro
 /* ------------------------------------------------------------------ firewall (visão operacional observada) */
 export type FwKind = 'filter' | 'nat' | 'mangle' | 'raw';
 export interface FwRule {
-  id: string; order: number; chain_rank: number; kind: FwKind; family: string; table: string; chain: string; hook: string | null;
+  id: string; order: number; chain_order?: number; chain_rank: number; kind: FwKind;
+  usage?: 'ACTIVE' | 'UNUSED' | 'NOT_ENOUGH_DATA' | 'NO_COUNTER' | 'NOT_OBSERVED'; last_hit?: number | null; observed_s?: number | null; family: string; table: string; chain: string; hook: string | null;
   base_chain: boolean; handle: number | null; action: string; target: string | null; rate_limited: boolean; logs: boolean;
   proto: string | null; src: string[]; sport: string[]; dst: string[]; dport: string[]; iif: string[]; oif: string[]; ct_state: string[]; other: string[];
   nat: { type: string; to_addr: string | null; to_port: string | null } | null;
@@ -277,7 +278,7 @@ export interface FwChain {
 export interface FwPolicy { hook: 'input' | 'forward' | 'output'; effective: 'ACCEPT' | 'DROP'; implicit: boolean; chains: { family: string; table: string; chain: string; prio: number | null; policy: string | null; manager: string }[] }
 export interface FwSet { family: string; table: string; name: string; type: string | string[] | null; flags: string[]; timeout: number | null; elements: string[]; count: number; manager: string }
 export interface FirewallView {
-  source: Source; collected_at: string | null; mode: string; ipset?: 'in_use' | 'not_loaded' | 'NOT_OBSERVED'; chains: FwChain[]; rules: FwRule[]; policies: FwPolicy[]; sets: FwSet[]; interfaces: string[];
+  source: Source; collected_at: string | null; mode: string; ipset?: 'in_use' | 'not_loaded' | 'NOT_OBSERVED'; chains: FwChain[]; rules: FwRule[]; policies: FwPolicy[]; sets: FwSet[]; interfaces: string[]; usage_basis?: { unused_min_s: number; resolution_s: number; note: string };
   summary: { tables: number; rules: number; opaque: number; ownership: string; conflict: string | null; owners: string[]; raw_tables: number };
 }
 

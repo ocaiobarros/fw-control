@@ -258,7 +258,15 @@ def register(app, st, ready, perm):
                 ipset = "in_use" if any(l.split(" ", 1)[0] == "ip_set" for l in f) else "not_loaded"
         except OSError:
             ipset = None
-        return {"source": "OBSERVED", "collected_at": at, "mode": "OBSERVE_ONLY", "ipset": ipset or "NOT_OBSERVED", **data}
+        from .. import rule_hits
+        hits = (o.data("rule_hits") or {}).get("rules")
+        now = __import__("time").time()
+        rules = [{**r, "chain_order": r["order"], **(rule_hits.classify(hits.get(r["id"]), now) if hits is not None and r["counter_present"]
+                                                   else {"usage": "NO_COUNTER" if not r["counter_present"] else "NOT_OBSERVED", "last_hit": None, "observed_s": None})}
+                 for r in data["rules"]]
+        return {"source": "OBSERVED", "collected_at": at, "mode": "OBSERVE_ONLY", "ipset": ipset or "NOT_OBSERVED", **data, "rules": rules,
+                "usage_basis": {"unused_min_s": rule_hits.UNUSED_MIN_S, "resolution_s": 60,
+                                "note": "UNUSED = contador sem aumento por ≥ 24 h de observação contínua; último hit = ciclo do coletor em que o contador aumentou"}}
 
     @app.get("/api/v1/observed/network")
     def network_view(ctx: Ctx = Depends(perm("network.read"))):
