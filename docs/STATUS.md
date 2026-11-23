@@ -2,7 +2,7 @@
 
 > Leia este arquivo primeiro. Prompt vigente: `docs/prompts/FIREWALL_CONTROL_ENTERPRISE_PROMPT_v6.md`.
 
-**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign 2026 + VPN com Active Directory — fw-control **0.1.18 INSTALADO** (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**76/80 PASS**)
+**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign 2026 + VPN com Active Directory — fw-control **0.1.21 INSTALADO** (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**78/80 PASS**)
 **PRODUCT MODE:** OBSERVE_ONLY · **GATE:** ADOPTION_NOT_AUTHORIZED (todos os gates de firewall e networking fechados)
 
 ## DONE

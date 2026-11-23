@@ -50,7 +50,7 @@ export function EmptyNote({ icon: Icon = Info, title, why, next }: { icon?: Luci
 
 export function Kpis({ items }: { items: { label: string; value: ReactNode; sem?: string; hint?: string }[] }) {
   return (
-    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] bg-[var(--border-subtle)] shadow-[inset_0_0_0_1px_var(--border-subtle)] md:grid-cols-4 xl:grid-cols-6">
+    <div className={cn('grid grid-cols-2 gap-px overflow-hidden rounded-[10px] bg-[var(--border-subtle)] shadow-[inset_0_0_0_1px_var(--border-subtle)]', items.length <= 4 ? 'md:grid-cols-4' : items.length === 5 ? 'md:grid-cols-5' : 'md:grid-cols-4 xl:grid-cols-6')}>
       {items.map((k, i) => (
         <motion.div key={k.label} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }} className="bg-surface-1 p-3" title={k.hint}>
           <div className="text-[11px] uppercase tracking-[0.07em] text-fg-tertiary">{k.label}</div>

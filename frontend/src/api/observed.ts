@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type {
   AsnRow, ComplianceObs, Drift, GeoRow, NetworkOwnership, Observed, ObservedInterface, ObservedNat, ObservedRoutes, ObservedRuleset,
-  ObservedVpn, Ownership, CollectorErrorGroup, DriftView, LdapConfig, LdapConfigView, LdapTest, ProtectionView, QosView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
+  ObservedVpn, Ownership, NfWritersView, CollectorErrorGroup, DriftView, LdapConfig, LdapConfigView, LdapTest, ProtectionView, QosView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun,
 } from './types';
 
 const live = { refetchInterval: 10_000 };
@@ -10,6 +10,7 @@ export const useInterfaces = () => useQuery({ queryKey: ['obs', 'if'], queryFn: 
 export const useObservedRoutes = () => useQuery({ queryKey: ['obs', 'routes'], queryFn: () => api<ObservedRoutes>('/observed/routes'), staleTime: 30_000 });
 export const useRuleset = () => useQuery({ queryKey: ['obs', 'ruleset'], queryFn: () => api<ObservedRuleset>('/observed/ruleset'), staleTime: 30_000 });
 export const useObservedNat = () => useQuery({ queryKey: ['obs', 'nat'], queryFn: () => api<Observed<ObservedNat>>('/observed/nat'), staleTime: 30_000 });
+export const useNfWriters = () => useQuery({ queryKey: ['obs', 'writers'], queryFn: () => api<NfWritersView>('/observed/writers'), staleTime: 60_000 });
 export const useOwnership = () => useQuery({ queryKey: ['obs', 'own'], queryFn: () => api<Ownership>('/observed/ownership'), staleTime: 60_000 });
 export const useDrift = () => useQuery({ queryKey: ['obs', 'drift'], queryFn: () => api<Drift>('/observed/drift'), ...live });
 export const useObservedVpn = () => useQuery({ queryKey: ['obs', 'vpn'], queryFn: () => api<ObservedVpn>('/observed/vpn'), ...live });

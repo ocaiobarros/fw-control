@@ -20,7 +20,7 @@ from .journal import Journal
 
 # The collector holds NO privileges: every read goes through fw-control-snapshot-helper (enumerated ops).
 # FWC_COLLECTOR_DIRECT=1 (dev/test as root only) executes the same enumerated argv locally.
-from .snapshot_helper import OPS, client, run_op
+from .snapshot_helper import DYNAMIC_OPS, OPS, client, run_op
 
 CONNTRACK_MAX_LINES = 20000
 UNITS = OPS["units"][2:]
@@ -39,7 +39,7 @@ def parse_sysctl(text: str) -> dict:
 
 
 def ro_op(op: str) -> str:
-    if op not in OPS:
+    if op not in OPS and op not in DYNAMIC_OPS:
         raise PermissionError(f"collector refuses unknown op {op}")
     res = run_op(op) if os.environ.get("FWC_COLLECTOR_DIRECT") == "1" else client(op)
     if not res.get("ok"):
@@ -178,9 +178,12 @@ class Collector:
         stateless = ro_op("nft.ruleset.stateless")
         self._drift(stateless)
         for name, op in [("routes4", "route4"), ("routes6", "route6"), ("rules4", "rule4"), ("rules6", "rule6"),
-                         ("addresses", "addr"), ("neighbors", "neigh"), ("tc", "tc.qdisc"), ("bpf", "bpf.net")]:
+                         ("addresses", "addr"), ("neighbors", "neigh"), ("tc", "tc.qdisc"), ("tc_perif", "tc.perif"), ("bpf", "bpf.net")]:
             self.write(name, self._json(op, []))
         self._route_drift()
+        if time.monotonic() - getattr(self, "_last_audit", -1e9) >= 300:     # auditd: leitura limitada a cada 5 min
+            self._last_audit = time.monotonic()
+            self.write("nf_writers", self._json("audit.netfilter", {}))
         try:
             rows = []
             for l in ro_op("ssh.sessions").splitlines():   # only addresses: no users, keys or commands

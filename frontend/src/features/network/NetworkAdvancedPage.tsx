@@ -1,14 +1,16 @@
 import { useNetOwnership, useProbeCatalog } from '../../api/observed';
 import { PageHeader } from '../../components/PageHeader';
 import { Badge, Card, DataTable, QueryView } from '../../design-system';
+import { FirewallWriters } from './FirewallWriters';
 
 export default function NetworkAdvancedPage() {
   const own = useNetOwnership();
   const cat = useProbeCatalog();
   return (
     <div className="page">
-      <PageHeader title="Rede — Avançado" source="OBSERVED" subtitle="Detalhes técnicos: ownership por gerenciador e catálogo de probes (somente documentação oficial)." />
+      <PageHeader title="Rede — Avançado" source="OBSERVED" subtitle="Quem escreve no firewall (por processo, via auditoria do kernel), ownership de rede e catálogo de probes." />
       <div className="col">
+        <FirewallWriters />
         <Card title="Ownership de rede e roteamento">
           <QueryView q={own} what="ler ownership">
             {(o) => (

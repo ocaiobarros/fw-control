@@ -23,3 +23,10 @@
 | Shell, Dashboard, Firewall (Rules/NAT/Mangle/Raw/Serviços/Address Lists/Conexões), Routing, Interfaces, Zonas, Links, Redes Internas, VPN (8 abas + Login com Active Directory), Conexões, Logs, Incidentes, Forense, Proteção, QoS, Conformidade, Sistema, Objetos, Auditoria, Usuários | design system 2026 (tokens, Geist, lucide, Radix, Motion, ECharts) | sim (APIs /observed, /vpn, /logs) | desktop 1440 + mobile 390 (shell com drawer) | landmarks, foco visível, status sempre com texto, reduced-motion | **PASS** (browser 20261121-v0.1.18: 42 rotas, 0 console, 0 HTTP≥400, 0 empty genérico) |
 | Topologia, VLANs, Policy Routing, Ownership, Top Talkers, Geo, ASN, Histórico, Aprovações | componentes compartilhados (cabeçalho/página/botões/cartões) no padrão 2026 | sim | idem | idem | **PASS** |
 BEFORE: não capturado (0.1.4 substituída antes de haver navegador); referência = VISUAL-AUDIT-2026.md.
+
+## Qualificação 0.1.21 (22/11/2026) — evidência `/var/lib/fwctl-build/evidence/v0121-full`
+- 42 rotas no pacote instalado: 0 erros de console, 0 HTTP ≥ 400, 0 estados vazios genéricos.
+- `shows_zero_bytes` em 3 rotas (/qos, /protecao, /firewall/nat): verificado — são **contadores reais do kernel** com valor zero
+  (enp1s0 sem cabo: `NO-CARRIER`, RX/TX 0 em `ip -s link`; qdisc noqueue das VLANs; 15 regras nft `counter` ainda sem match).
+  Não é byte inventado: a regra P0-03 (N/A quando conntrack acct = 0) continua valendo para sessões/Top Talkers.
+- Novas telas: Ownership → "Quem alterou cada tabela (kernel)" e "Processos com socket netfilter"; QoS → classes/filtros por interface.

@@ -70,13 +70,65 @@ def allowed_uids():
     return uids
 
 
+IFNAME_RE = __import__("re").compile(r"^[A-Za-z0-9._@-]{1,15}$")
+MAX_IFACES = 64
+# tc class/filter exigem `dev <if>`. O CLIENTE continua sem passar argumento algum: a lista de interfaces vem do kernel
+# (/sys/class/net), é validada por regex e cada argv tem forma fixa (somente `show`).
+TC_PER_IF = {"classes": ["tc", "-j", "-s", "class", "show", "dev"], "filters": ["tc", "-j", "filter", "show", "dev"],
+             "ingress_filters": ["tc", "-j", "filter", "show", "dev", None, "ingress"]}
+
+
+def _tc_per_interface() -> dict:
+    try:
+        names = sorted(n for n in os.listdir("/sys/class/net") if IFNAME_RE.match(n))[:MAX_IFACES]
+    except OSError as e:
+        return {"ok": False, "error": f"list interfaces: {e}"}
+    out = {}
+    for n in names:
+        row = {}
+        for key, tpl in TC_PER_IF.items():
+            argv = [n if a is None else a for a in tpl] + ([] if None in tpl else [n])
+            r = run_argv(argv, "tc.perif", timeout=5)
+            if not r["ok"]:
+                row[key] = None
+                row.setdefault("errors", []).append(f"{key}: rc={r['rc']}")
+                continue
+            try:
+                row[key] = json.loads(r["stdout"]) if r["stdout"].strip() else []
+            except json.JSONDecodeError:
+                row[key] = None
+                row.setdefault("errors", []).append(f"{key}: json")
+        out[n] = row
+    return {"ok": True, "rc": 0, "stdout": json.dumps(out), "truncated": len(names) >= MAX_IFACES}
+
+
+def _audit_netfilter() -> dict:
+    """NETFILTER_CFG do auditd + sockets NETLINK_NETFILTER abertos: quem escreve no firewall, por processo. Só leitura."""
+    from . import audit_writers as aw
+    try:
+        data = {"events": aw.parse_audit(aw.read_audit_tail()), "holders": aw.netlink_holders(),
+                "audit_log_readable": any(os.access(p, os.R_OK) for p in aw.AUDIT_FILES)}
+    except Exception as e:     # nunca derruba o helper
+        return {"ok": False, "rc": -1, "error": str(e)[:200]}
+    return {"ok": True, "rc": 0, "stdout": json.dumps(data), "truncated": False}
+
+
+DYNAMIC_OPS = {"tc.perif": _tc_per_interface, "audit.netfilter": _audit_netfilter}
+
+
 def run_op(op: str) -> dict:
-    """Stream the child's stdout and stop at MAX_OUT bytes / MAX_LINES lines (review #11): never buffer unbounded output."""
+    if op in DYNAMIC_OPS:
+        return DYNAMIC_OPS[op]()
     argv = OPS.get(op)
     if argv is None:
         return {"ok": False, "error": "unknown op"}
-    import selectors, time
-    deadline = time.monotonic() + TIMEOUTS.get(op, 15)
+    return run_argv(argv, op)
+
+
+def run_argv(argv: list, op: str, timeout: float = None) -> dict:
+    """Stream the child's stdout and stop at MAX_OUT bytes / MAX_LINES lines (review #11): never buffer unbounded output."""
+    import time
+    deadline = time.monotonic() + (timeout or TIMEOUTS.get(op, 15))
     p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     out, size, lines, truncated = [], 0, 0, False
     try:

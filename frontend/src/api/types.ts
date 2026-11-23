@@ -335,7 +335,14 @@ export interface ProtectionView {
   drop_rules: { id: string; table: string; chain: string; order: number; action: string; src: string[]; iif: string[]; dport: string[]; ct_state: string[]; packets: number | null; bytes: number | null; comment: string | null }[];
   fail2ban_bans: { jail: string; ip: string }[]; fail2ban_note: string | null; threat_classification: 'NOT_ENABLED' | string; threat_note: string;
 }
-export interface QosView { collected_at: string | null; interfaces: { interface: string; shaping: boolean; default_only: boolean; qdiscs: { kind: string; handle: string; parent?: string; root?: boolean; options: Record<string, unknown>; bytes: number | null; packets: number | null; drops: number | null; overlimits: number | null; requeues: number | null; backlog: number | null; qlen: number | null }[] }[]; classes: string; filters: string; note: string }
+export interface QosView { collected_at: string | null; interfaces: { interface: string; shaping: boolean; default_only: boolean; qdiscs: { kind: string; handle: string; parent?: string; root?: boolean; options: Record<string, unknown>; bytes: number | null; packets: number | null; drops: number | null; overlimits: number | null; requeues: number | null; backlog: number | null; qlen: number | null }[]; classes?: Record<string, unknown>[] | null; filters?: Record<string, unknown>[] | null; errors?: string[] }[]; classes: string; filters: string; class_count?: number; filter_count?: number; perif_collected_at?: string | null; note: string }
 export interface LdapConfig { server: string; base: string; group_dn: string; bind_user: string }
 export interface LdapConfigView { ok: boolean; config: LdapConfig; ca_fingerprint_sha256: string | null; credential_present: boolean; credential_set_at: string | null; login_script_values: Omit<LdapConfig, 'bind_user'>; panel_only_fields_diverge: string[]; scope_note: string }
 export interface LdapTest { state: string; ms?: number; members?: number; ad_code?: string | null; ad_reason?: string | null; dc_certificate?: { subject?: string; not_after?: string; days_left?: number; error?: string }; credential_present: boolean; config: LdapConfig }
+
+export interface NfWriter { exe: string | null; comm: string | null; parent_exe?: string | null; launched_by: 'service' | 'login-session' | 'UNKNOWN' | null; login_user: string | null; uid: string | null; changes: number; ops: Record<string, number>; first_ts: number; last_ts: number }
+export interface NfWritersView {
+  source: 'OBSERVED' | 'NOT_OBSERVED'; collected_at: string | null; audit_log_readable?: boolean; events?: number; isolated_netns_events?: number; isolated_netns_last_ts?: number | null; window_start_ts?: number | null; window_end_ts?: number | null;
+  tables: { table: string; observed_change: boolean; writers: NfWriter[]; inferred?: { owner: string; manager: string; family: string; basis: string } | null }[];
+  netlink_holders: { pid: string; comm?: string; unit?: string | null; alive: boolean; sockets: number }[]; note: string;
+}

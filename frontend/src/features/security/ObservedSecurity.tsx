@@ -103,9 +103,20 @@ export function QosObservedPage() {
                   </div>
                 ))}
               </div>
+              {i.classes !== undefined && (
+                <div className="mt-2 flex flex-wrap gap-3 border-t border-subtle pt-2 font-mono text-[11.5px] text-fg-tertiary">
+                  <span>classes {i.classes === null ? <span className="text-unknown">UNKNOWN</span> : <span className="text-fg-secondary">{i.classes.length}</span>}</span>
+                  <span>filtros {i.filters === null || i.filters === undefined ? <span className="text-unknown">UNKNOWN</span> : <span className="text-fg-secondary">{i.filters.length}</span>}</span>
+                  {(i.classes ?? []).slice(0, 8).map((c, n) => <span key={`c${n}`} className="text-fg">{String(c.class ?? '')} {String(c.handle ?? '')}</span>)}
+                  {(i.filters ?? []).slice(0, 8).map((f, n) => <span key={`f${n}`} className="text-fg">{String(f.kind ?? f.protocol ?? 'filter')} pref {String(f.pref ?? '?')}</span>)}
+                  {(i.errors ?? []).length > 0 && <span className="text-alert">{i.errors!.join('; ')}</span>}
+                </div>
+              )}
             </motion.section>
           ))}
-          <EmptyNote title="Classes e filtros tc: NOT OBSERVED" why={q.data.note} next="Quando coletados, aparecerão por interface aqui." />
+          {q.data.classes === 'OBSERVED'
+            ? <EmptyNote title={`Classes e filtros tc: ${q.data.class_count ?? 0} classes, ${q.data.filter_count ?? 0} filtros`} why={q.data.note} next="Leitura por interface a cada ciclo do coletor (somente show)." />
+            : <EmptyNote title={`Classes e filtros tc: ${q.data.classes.replace('_', ' ')}`} why={q.data.note} next="Quando coletados, aparecerão por interface aqui." />}
         </div>
       )}
       {tab === 'cand' && <Suspense fallback={<Shimmer className="h-40" />}><LegacyQos /></Suspense>}

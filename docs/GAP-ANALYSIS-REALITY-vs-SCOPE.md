@@ -45,7 +45,7 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 | P0-03 | bytes = N/A, nunca 0 B (8,39) | Y | Y | Y | Y | Y | Y | Y | PASS | results.json shows_zero_bytes=false em todas as rotas; 0.1.5 instalada; browser real 20261121-v0.1.5 (0 console/0 HTTP≥400, sem "0 B" em 29 rotas) | – |
 | P0-04 | Testes acct ON/OFF (9) | – | – | – | – | Y | Y | Y | PASS | test_accounting.py (12), accounting.test.tsx (3), visual-qualification.spec.ts (0 B) | – |
 | P0-05 | Drift: EXPECTED/UNEXPECTED/UNKNOWN_ORIGIN (10-13) | Y | Y | Y | Y | Y | Y | Y | PASS | drift.py classify; Incidentes; test_drift.py; 0.1.12 instalada; browser 20261121-v0.1.12 (42 rotas, 0 console/HTTP) | – |
-| P0-06 | Writers por discovery real, sem hardcode (11) | P | Y | Y | Y | Y | Y | Y | PARTIAL | atribuição por padrão de tabela/chain (OWNER_RULES) + unit ativa como evidência de gerenciador dinâmico; lista de padrões ainda é estática | descobrir writers por processo/unit |
+| P0-06 | Writers por discovery real, sem hardcode (11) | Y | Y | Y | Y | Y | Y | Y | PASS | descoberta por PROCESSO via kernel: registros NETFILTER_CFG (auditd) unidos ao SYSCALL do evento → executável, processo-pai, lançado por serviço ou sessão de login, usuário; alterações em netns isolado (unshare/nsenter) separadas; sockets NETLINK_NETFILTER abertos (/proc/net/netlink → pid/unit). Padrão por nome de tabela mantido só como INFERRED para tabelas sem alteração na janela. audit_writers.py; test_audit_writers.py (4) + test_writers_qos_api.py; 0.1.20 instalada, dados reais (mooo_input ← /usr/sbin/nft ← bash, sessão suporte, 21/11 22:52:36 = CHG-003); browser v0120-writers (0 console/0 HTTP≥400). Limite: janela = audit.log + audit.log.1; depende do auditd ativo | – |
 | P0-07 | Drift com BEFORE/AFTER e objetos alterados (14) | Y | Y | Y | Y | Y | Y | Y | PASS | diff por objeto (regras +/−, reordenação, objetos criados/removidos) em ruleset e rotas; DiffView unificado/lado a lado; BEFORE do baseline legado declarado indisponível | – |
 | P0-08 | Dedup (occurrences/first/last) (15) | Y | Y | Y | Y | Y | Y | Y | PASS | grupos por assinatura; 216 eventos legados consolidados; test_same_drift_repeated_is_deduplicated | – |
 | P0-09 | Testes do drift (7 cenários) (16) | – | – | – | – | – | Y | Y | PASS | test_drift.py: known manager, unknown, repeated, resolved, multiple, reorder, route change | – |
@@ -113,7 +113,7 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
 | P1-17 | Empty state de objetos (57) | PASS | "Nenhuma address list (set nftables) foi identificada no ruleset atual" + motivo + próximo passo; browser | – |
 | P1-18 | Proteção com métricas reais (58) | PASS | /observed/protection (conntrack, INVALID/drop acumulados, erros por interface, regras DROP com contador, bans f2b); 0.1.17 instalada; browser 20261121-v0.1.17 (42 rotas, 0 console/HTTP); docs/UI-REALITY-AUDIT.md | – |
 | P1-19 | Sem UNDER_ATTACK falso (59) | PASS | 'Classificação de ameaça não habilitada' explícito; nenhum estado de ataque inferido | – |
-| P1-20 | QoS observado (qdisc/class/filter) (60) | PARTIAL | qdisc por interface com estatísticas; class/filter NOT_OBSERVED (exigem listagem por interface) | coletar class/filter por interface |
+| P1-20 | QoS observado (qdisc/class/filter) (60) | PASS | op tc.perif no helper: interfaces lidas do kernel (/sys/class/net, regex), argv fixo só `show` (class, filter, filter ingress); falha de leitura = UNKNOWN (nunca 0); 8/8 interfaces lidas: 0 classes, 0 filtros; test_helper (tc.perif) + test_writers_qos_api; 0.1.20 instalada; browser v0120-writers | – |
 | P1-21 | Empty state QoS (61) | PASS | 'Nenhuma política QoS/Traffic Control observada nesta interface' | – |
 
 ### B — Logs
@@ -222,3 +222,13 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
   - P0-06: escritores atribuídos por padrão de tabela/chain + unit ativa; descoberta por processo que escreve no netlink não implementada.
   - P1-20: tc class/filter exigem listagem por interface (não coletados).
   - P3-05/P3-07: dependem do LAB (HS-1 veth aguardando aprovação, ou LAB externo).
+
+## Atualização 0.1.20 (22/11/2026)
+- **78 / 80 PASS** · PARTIAL 0 · NOT_IMPLEMENTED 0 · BLOCKED_EXTERNAL 2.
+- P0-06 → PASS (escritores por processo via auditoria do kernel). P1-20 → PASS (tc class/filter por interface).
+- Achado durante a validação: a suíte de testes do produto cria tabelas nft em namespace de rede ISOLADO (`unshare --net`); o kernel registra
+  essas alterações no audit sem indicar o namespace. O parser agora reconhece a cadeia de processos (unshare/nsenter) e as separa — sem isso a
+  tela atribuiria 52 alterações falsas ao firewall de produção.
+- Bug pego na validação em produção (0.1.19): o coletor tinha allowlist própria e recusava as ops novas → dados vazios. Corrigido em 0.1.20
+  com teste de regressão (test_collector_accepts_every_op_it_calls) que falha no código antigo.
+- Restantes: P3-05/P3-07 (BLOCKED_EXTERNAL: LAB/HS-1).

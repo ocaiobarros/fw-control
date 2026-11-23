@@ -324,9 +324,24 @@ def register(app, st, ready, perm):
                                                                           "overlimits", "requeues", "backlog", "qlen")})
         ifaces = [{"interface": d, "qdiscs": qs, "shaping": any(x["kind"] in ("htb", "hfsc", "cake", "tbf", "cbq") for x in qs),
                    "default_only": all(x["kind"] in ("noqueue", "fq_codel", "pfifo_fast", "mq", "fq") for x in qs)} for d, qs in sorted(by.items()) if d != "lo"]
+        per = o.data("tc_perif")
+        if isinstance(per, dict) and per:
+            for i in ifaces:
+                row = per.get(i["interface"]) or {}
+                i["classes"] = row.get("classes")          # None = falha de leitura (UNKNOWN), [] = observado vazio
+                i["filters"] = (row.get("filters") or []) + (row.get("ingress_filters") or []) if row.get("filters") is not None else None
+                i["errors"] = row.get("errors") or []
+            seen = [i for i in ifaces if i.get("classes") is not None and i.get("filters") is not None]
+            st = "OBSERVED" if len(seen) == len(ifaces) else ("PARTIAL" if seen else "UNKNOWN")
+            nc = sum(len(i["classes"]) for i in seen)
+            nf = sum(len(i["filters"]) for i in seen)
+            note = (f"tc class/filter lidos por interface ({len(seen)}/{len(ifaces)}): {nc} classes, {nf} filtros."
+                    + (" Nenhuma classe ou filtro configurado — o tráfego usa apenas a fila padrão do kernel." if nc == 0 and nf == 0 else ""))
+            return {"source": "OBSERVED", "collected_at": o.collected_at("tc"), "perif_collected_at": o.collected_at("tc_perif"), "interfaces": ifaces,
+                    "classes": st, "filters": st, "class_count": nc, "filter_count": nf, "note": note}
         return {"source": "OBSERVED", "collected_at": o.collected_at("tc"), "interfaces": ifaces,
                 "classes": "NOT_OBSERVED", "filters": "NOT_OBSERVED",
-                "note": "tc class/filter exigem listagem por interface e ainda não são coletados; nada é inventado."}
+                "note": "Coleta de tc class/filter ainda não executou neste host (aguardando o ciclo do coletor); nada é inventado."}
 
     @app.get("/api/v1/observed/ownership")
     def ownership(ctx: Ctx = Depends(perm("policy.read"))):
@@ -336,6 +351,29 @@ def register(app, st, ready, perm):
                 "managers": summ.get("owners", []), "shared_hooks": summ.get("shared_hooks", {}),
                 "dormant": ["nftables.service (/etc/nftables.conf com flush ruleset)", "ufw.service (ENABLED=no)",
                             "atualiza-ip-publico.sh (mooo_nat inexistente)", "link-watch-inframais.sh (não agendado)"]}
+
+    @app.get("/api/v1/observed/writers")
+    def writers(ctx: Ctx = Depends(perm("policy.read"))):
+        """Quem escreve no netfilter, por PROCESSO (NETFILTER_CFG do kernel via auditd) + sockets netlink-netfilter abertos.
+        A atribuição por nome de tabela/chain continua como INFERRED, lado a lado, para tabelas sem alteração na janela."""
+        from ..audit_writers import summarize
+        raw = o.data("nf_writers")
+        rs = o.ruleset()
+        owners = [{"table": t.name, "family": t.family, "owner": t.owner, "manager": t.manager, "basis": "INFERRED (nome da tabela/chain)"}
+                  for t in (rs.tables if rs else [])]
+        tables = sorted({x["table"] for x in owners})
+        if not isinstance(raw, dict) or "events" not in raw:
+            return {"source": "NOT_OBSERVED", "collected_at": o.collected_at("nf_writers"), "tables": [], "netlink_holders": [],
+                    "inferred": owners, "note": "Coleta de auditoria do netfilter ainda não executou (ciclo de 5 min)."}
+        out = summarize(raw["events"], raw.get("holders") or [], tables)
+        inferred = {}
+        for x in owners:
+            inferred.setdefault(x["table"], x)
+        for t in out["tables"]:
+            t["inferred"] = inferred.get(t["table"])
+        return {"source": "OBSERVED", "collected_at": o.collected_at("nf_writers"), "audit_log_readable": raw.get("audit_log_readable"),
+                **out, "note": "Escritores vêm do kernel (NETFILTER_CFG): processo, executável, quem lançou (serviço ou sessão de login). "
+                               "Tabelas sem alteração na janela do audit mantêm a atribuição INFERRED por nome."}
 
     @app.get("/api/v1/observed/drift")
     def drift(ctx: Ctx = Depends(perm("policy.read"))):

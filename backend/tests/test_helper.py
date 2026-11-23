@@ -53,3 +53,40 @@ def test_openvpn_parsers():
     idx = "V\t361002001832Z\t\t01\tunknown\t/CN=InfraMais-joao\nR\t361002001832Z\t261005005023Z\t02\tunknown\t/CN=InfraMais-x\n"
     r = parse_easyrsa_index(idx)
     assert r[0]["status"] == "VALID" and r[0]["expires"].startswith("2036-10-02") and r[1]["status"] == "REVOKED"
+
+
+def test_tc_per_interface_fixed_argv(monkeypatch):
+    calls = []
+    monkeypatch.setattr(sh.os, "listdir", lambda p: ["enp1s0", "bad;name", "tun1", "x" * 20])
+    def fake(argv, op, timeout=None):
+        calls.append(argv)
+        return {"ok": True, "rc": 0, "stdout": "[]" if "filter" in argv else "", "truncated": False}
+    monkeypatch.setattr(sh, "run_argv", fake)
+    r = sh.run_op("tc.perif")
+    data = json.loads(r["stdout"])
+    assert set(data) == {"enp1s0", "tun1"}                         # nomes inválidos descartados
+    assert data["enp1s0"] == {"classes": [], "filters": [], "ingress_filters": []}
+    for a in calls:
+        assert a[:2] == ["tc", "-j"] and "show" in a and a[a.index("dev") + 1] in ("enp1s0", "tun1")
+        assert not any(x in ("add", "del", "delete", "replace", "change") for x in a)
+    assert ["tc", "-j", "filter", "show", "dev", "tun1", "ingress"] in calls
+
+
+def test_tc_per_interface_failure_is_unknown(monkeypatch):
+    monkeypatch.setattr(sh.os, "listdir", lambda p: ["enp1s0"])
+    monkeypatch.setattr(sh, "run_argv", lambda argv, op, timeout=None: {"ok": False, "rc": 2, "stdout": "", "truncated": False})
+    data = json.loads(sh.run_op("tc.perif")["stdout"])
+    assert data["enp1s0"]["classes"] is None and data["enp1s0"]["errors"]
+
+
+def test_collector_accepts_every_op_it_calls(monkeypatch):
+    """Regressão 0.1.19: o coletor recusava ops dinâmicas novas (allowlist própria) → dados vazios."""
+    import re, pathlib
+    from fwcontrol import collector
+    src = pathlib.Path(collector.__file__).read_text()
+    called = set(re.findall(r'(?:ro_op|_json)\("([a-z0-9._]+)"', src)) | set(re.findall(r'\("[a-z0-9_]+", "([a-z0-9._]+)"\)', src))
+    assert {"tc.perif", "audit.netfilter"} <= called
+    monkeypatch.delenv("FWC_COLLECTOR_DIRECT", raising=False)
+    monkeypatch.setattr(collector, "client", lambda op: {"ok": True, "stdout": op})
+    for op in called:
+        assert collector.ro_op(op) == op
