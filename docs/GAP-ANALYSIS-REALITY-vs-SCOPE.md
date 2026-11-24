@@ -257,3 +257,7 @@ Nenhum requisito de UI pode ser PASS enquanto BR estiver BLOCKED.
   (observed/versions, máx. 200 versões/30 MB, baseline preservada na poda); comparação A×B por objeto (mesmo diff dos incidentes);
   autoria por versão = eventos NETFILTER_CFG do kernel entre a versão anterior e a atual (netns isolado excluído); download do texto (auditado).
   Aba "Candidatos" mantém o histórico do modelo candidato.
+
+### Atualização 0.1.36 (2026-11-23)
+- NAT operacional (publicação/saída/hairpin/evidência do destino), deep link de regra, Sessões com filtro NAT por URL.
+- Contagem inalterada: **78 / 80 PASS** · BLOCKED_EXTERNAL 2 (P3-05/P3-07, LAB/HS-1).

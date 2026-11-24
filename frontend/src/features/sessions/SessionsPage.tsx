@@ -18,6 +18,8 @@ import { cn, SemBadge, Shimmer, StatusDot, Tip, type Sem } from '../../ui/primit
 
 type Quick = 'tcp' | 'udp' | 'icmp' | 'NAT' | 'VPN' | 'LAN' | 'WAN';
 const PAGE = 500;
+/** segundos → '4d 12h' / '3h 05m' / '42s' (o timeout TCP ESTABLISHED padrão é 5 dias) */
+export const dur = (t: number) => (t >= 86400 ? `${Math.floor(t / 86400)}d ${Math.floor((t % 86400) / 3600)}h` : t >= 3600 ? `${Math.floor(t / 3600)}h ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}m` : t >= 60 ? `${Math.floor(t / 60)}m ${String(t % 60).padStart(2, '0')}s` : `${t}s`);
 
 /** Zona inferida pelo endereço (não pelo kernel). */
 export function addrZone(ip: string | null | undefined): 'VPN' | 'TAILSCALE' | 'LAN' | 'LOCAL' | 'WAN' | 'UNKNOWN' {
@@ -37,7 +39,7 @@ export default function SessionsPage() {
   const [q, setQ] = useState(sp.get('q') ?? '');
   const [debounced, setDebounced] = useState(q);
   const [proto, setProto] = useState<string | undefined>();
-  const [quick, setQuick] = useState<Set<Quick>>(new Set());
+  const [quick, setQuick] = useState<Set<Quick>>(() => new Set(sp.get('nat') === '1' ? ['NAT'] : []));   // ?nat=1 (link da tela NAT)
   const [paused, setPaused] = useState(false);
   const [frozen, setFrozen] = useState<Session[] | null>(null);
   const [sel, setSel] = useState<Session | null>(null);
@@ -57,7 +59,7 @@ export default function SessionsPage() {
   }), [base, quick]);
   const scroller = useRef<HTMLDivElement>(null);
   const v = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => 30, overscan: 20 });
-  const cols = '64px minmax(220px,1.3fr) 20px minmax(220px,1.3fr) 118px minmax(150px,1fr) 76px 76px 84px 74px';
+  const cols = '56px minmax(200px,1.2fr) 16px minmax(200px,1.2fr) 112px minmax(200px,1.1fr) 72px 64px 64px 72px';
   const toggle = (k: Quick) => {
     if (k === 'tcp' || k === 'udp' || k === 'icmp') { setProto(proto === k ? undefined : k); return; }
     setQuick((p) => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n; });
@@ -122,11 +124,11 @@ export default function SessionsPage() {
                       <span className="text-fg-tertiary">→</span>
                       <span className="truncate text-fg-strong">{x.dst}{x.dport ? <span className="text-fg-tertiary">:{x.dport}</span> : ''}</span>
                       <span>{x.state ? <SemBadge sem={x.state === 'ESTABLISHED' ? 'allow' : /WAIT|CLOSE/.test(x.state) ? 'unknown' : 'alert'}>{x.state}</SemBadge> : <span className="text-[10.5px] text-fg-tertiary">fluxo {x.flow_state}</span>}</span>
-                      <span className="truncate text-[11px] text-inspect">{x.nat ? `${x.nat.type} → ${x.nat.to}` : <span className="text-fg-tertiary">—</span>}</span>
+                      <span className="truncate text-[11px] text-inspect" title={x.nat ? `${x.nat.type} → ${x.nat.to}` : undefined}>{x.nat ? `${x.nat.type} → ${x.nat.to}` : <span className="text-fg-tertiary">—</span>}</span>
                       <span className="text-[10.5px]" style={{ color: `var(--${ZONE_SEM[zs === 'LOCAL' ? zd : zs]})` }}>{zs === 'LAN' && zd === 'WAN' ? 'LAN→WAN' : zs}</span>
                       <span className="text-right text-fg-secondary">{x.packets == null ? <span className="text-fg-tertiary">N/A</span> : num(x.packets)}</span>
                       <span className="text-right text-fg-secondary">{ctBytes(x.bytes)}</span>
-                      <span className="text-right text-fg-tertiary">{x.timeout}s</span>
+                      <Tip content={`${num(x.timeout)} s até expirar se não houver tráfego`}><span className="text-right text-fg-tertiary">{dur(x.timeout)}</span></Tip>
                     </div>
                   );
                 })}
@@ -169,7 +171,7 @@ function FlowDrawer({ s, onClose }: { s: Session | null; onClose: () => void }) 
                 ))}
               </ol>
               <dl className="grid grid-cols-2 gap-3 font-mono text-[12px]">
-                {([['Tupla de resposta', `${s.reply.src ?? '?'}:${s.reply.sport ?? '-'} → ${s.reply.dst ?? '?'}:${s.reply.dport ?? '-'}`], ['Família', s.family], ['Pacotes', s.packets == null ? 'N/A' : num(s.packets)], ['Bytes', ctBytes(s.bytes)], ['Timeout restante', `${s.timeout}s`], ['Mark', s.mark ?? '—']] as [string, string][]).map(([k, val]) => (
+                {([['Tupla de resposta', `${s.reply.src ?? '?'}:${s.reply.sport ?? '-'} → ${s.reply.dst ?? '?'}:${s.reply.dport ?? '-'}`], ['Família', s.family], ['Pacotes', s.packets == null ? 'N/A' : num(s.packets)], ['Bytes', ctBytes(s.bytes)], ['Timeout restante', `${dur(s.timeout)} (${num(s.timeout)} s)`], ['Mark', s.mark ?? '—']] as [string, string][]).map(([k, val]) => (
                   <div key={k}><dt className="text-[10px] uppercase tracking-wider text-fg-tertiary">{k}</dt><dd className="m-0 break-all text-fg-strong">{val}</dd></div>
                 ))}
               </dl>

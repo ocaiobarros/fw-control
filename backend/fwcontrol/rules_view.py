@@ -48,6 +48,9 @@ def _kind(table: str, chain_type: Optional[str], has_nat: bool) -> str:
     return "filter"
 
 
+XT_ACTIONS = {"DNAT": "DNAT", "SNAT": "SNAT", "MASQUERADE": "MASQUERADE", "REDIRECT": "REDIRECT", "REJECT": "REJECT", "LOG": "LOG"}
+
+
 def _action(r) -> Dict[str, Any]:
     v = r.verdict
     stm = [next(iter(s)) for s in r.statements]
@@ -66,6 +69,9 @@ def _action(r) -> Dict[str, Any]:
         a = v.split(":")[0].upper()
     elif "log" in stm:
         a = "LOG"
+    elif xt_t := next((s["xt"].get("name") for s in r.statements
+                       if "xt" in s and s["xt"].get("type") == "target" and s["xt"].get("name") in XT_ACTIONS), None):
+        a = XT_ACTIONS[xt_t]          # alvo iptables-nft opaco: a AÇÃO é conhecida, os parâmetros (destino) não
     elif "mangle" in stm or "xt" in stm:
         a = "MARK" if any("mangle" in s or ("xt" in s and s["xt"].get("name") in ("MARK", "CONNMARK")) for s in r.statements) else "CONTINUE"
     else:

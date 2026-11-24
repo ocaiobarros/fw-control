@@ -347,3 +347,27 @@ export interface NfWritersView {
   tables: { table: string; observed_change: boolean; writers: NfWriter[]; inferred?: { owner: string; manager: string; family: string; basis: string } | null }[];
   netlink_holders: { pid: string; comm?: string; unit?: string | null; alive: boolean; sockets: number }[]; note: string;
 }
+
+/* ---- NAT operacional (/observed/nat/view) ---- */
+export type NatEvidence = 'RULE' | 'CONNTRACK' | 'INTERFACE' | 'DYNAMIC' | 'UNKNOWN';
+export interface NatTo { addr: string | null; port: string | null; source: NatEvidence }
+interface NatBase {
+  id: string; family: string; table: string; chain: string; hook: string | null; order: number; handle: number | null; kind: string;
+  opaque: boolean; owner: string; manager: string; proto: string | null; packets: number | null; bytes: number | null; counter_present: boolean;
+  comment: string | null; other: string[]; unsupported: string[]; usage: string; last_hit: number | null; observed_s: number | null;
+}
+export interface NatInbound extends NatBase {
+  entry: { iif: string[]; dst: string[]; dport: string[]; src: string[] }; to: NatTo;
+  observed_flows: number | null; translated_flows: number | null; observed_targets: { to: string; flows: number }[]; hairpin_by: string[];
+}
+export interface NatOutbound extends NatBase {
+  src: string[]; dst: string[]; dport: string[]; oif: string[]; to: NatTo; observed_flows: number | null; observed_translated: string[];
+  hairpin: boolean; hairpin_for: string[];
+}
+export interface NatStructural extends NatBase { action: string; target: string | null }
+export interface NatViewData {
+  source: 'OBSERVED'; collected_at: string | null; conntrack_at: string | null; note: string;
+  summary: { total: number; inbound: number; outbound: number; structural: number; dnat: number; redirect: number; snat: number; masquerade: number; opaque: number; unknown_target: number; hairpin: number };
+  inbound: NatInbound[]; outbound: NatOutbound[]; structural: NatStructural[];
+  sessions: { sampled: number; snat: number; dnat: number; both: number; none: number } | null;
+}

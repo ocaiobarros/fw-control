@@ -2,7 +2,7 @@
 
 > Leia este arquivo primeiro. Prompt vigente: `docs/prompts/FIREWALL_CONTROL_ENTERPRISE_PROMPT_v6.md`.
 
-**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign 2026 + VPN com Active Directory — fw-control **0.1.22 INSTALADO** (VPN: criar/revogar/baixar .ovpn pela web — CHG-004) (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**78/80 PASS**)
+**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign 2026 + VPN com Active Directory — fw-control **0.1.36 INSTALADO** (NAT operacional; regras multi-view; VPN pela web — CHG-004) (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**78/80 PASS**)
 **PRODUCT MODE:** OBSERVE_ONLY · **GATE:** ADOPTION_NOT_AUTHORIZED (todos os gates de firewall e networking fechados)
 
 ## DONE
@@ -62,3 +62,14 @@ Kernel modules: +5 por autoload (INC-001), inativos. Restarts não autorizados: 
 
 ## DECISIONS
 ClickHouse DEFERRED_BY_BUDGET · TLS = RFC 9846 (8446 obsoleta) · API 127.0.0.1:8744 · publicação via Caddy existente (bloco próprio, demais sites intocados; ver runbooks/publicacao-caddy.md).
+
+## 2026-11-23 (noite) — 0.1.34 → 0.1.36
+- NAT redesenhado (`/nat`): publicações/redirecionamentos (DNAT, REDIRECT) agrupados por destino com portas e contadores;
+  saída (SNAT/MASQUERADE) com IP efetivo da interface; hairpin ligado ao DNAT que atende; conexões com NAT (amostra do conntrack).
+  Evidência do destino: RULE (na regra) · CONNTRACK (visto em conexão real) · UNKNOWN (opaca sem conexão — nunca inventado).
+- Achado: 8 DNAT em `ip nat PREROUTING` criados por iptables-nft (alvo xt; destino não exposto pelo nft) para 129.121.42.254
+  (portas 110/143/587/465/995/993/443) e 100.99.42.92:443. Sem script em /usr/local/sbin nem registro no audit (fora da janela).
+  :443 com 4.203 pacotes e :993 com 541 → em uso. Para o owner: identificar quem criou e para onde redireciona.
+- Regras: alvo xt opaco mantém a AÇÃO real (DNAT, não CONTINUE); `?rule=<id>` abre o detalhe da regra por link.
+- Sessões: `?nat=1`, timeout legível (4d 12h), coluna NAT sem corte.
+- Testes: backend 174, frontend 60. Fingerprint por release: NO UNAUTHORIZED CHANGE; VPN PIDs 1032/1205211 inalterados.

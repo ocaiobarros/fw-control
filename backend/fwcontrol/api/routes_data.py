@@ -228,6 +228,26 @@ def register(app, st, ready, perm):
                                       "status": r.status, "packets": (r.counter or {}).get("packets")})
         return {"source": "OBSERVED", "items": items}
 
+    @app.get("/api/v1/observed/nat/view")
+    def nat_view_ep(ctx: Ctx = Depends(perm("nat.read"))):
+        """NAT operacional: publicações (DNAT/REDIRECT), saída (SNAT/MASQUERADE), hairpin e destino efetivo
+        observado no conntrack quando a regra é opaca. Somente leitura."""
+        rs = o.ruleset()
+        if rs is None:
+            raise Problem(503, "NOT_OBSERVED", "Ruleset ainda não coletado")
+        from .. import nat_view, rule_hits
+        from ..rules_view import build
+        at = o.collected_at("nft")
+        rules = _cached(st, f"fwview:{at}", 300, lambda: build(rs))["rules"]
+        data = nat_view.build(rules, o.data("conntrack"), o.data("addresses"))
+        hits = (o.data("rule_hits") or {}).get("rules")
+        now = __import__("time").time()
+        for x in data["inbound"] + data["outbound"] + data["structural"]:
+            x.update(rule_hits.classify(hits.get(x["id"]), now) if hits is not None and x["counter_present"]
+                     else {"usage": "NO_COUNTER" if not x["counter_present"] else "NOT_OBSERVED", "last_hit": None, "observed_s": None})
+        return {"source": "OBSERVED", "collected_at": at, "conntrack_at": o.collected_at("conntrack"), "accounting": _acct(), **data,
+                "note": "Conexões = amostra do conntrack (tupla original × resposta). Destino de regra opaca só é mostrado quando observado."}
+
     @app.get("/api/v1/observed/sessions")
     def sessions(limit: int = 100, offset: int = 0, q: Optional[str] = None, protocol: Optional[str] = None,
                  nat: Optional[bool] = None, ctx: Ctx = Depends(perm("sessions.read"))):

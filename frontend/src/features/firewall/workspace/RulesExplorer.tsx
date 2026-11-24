@@ -69,7 +69,7 @@ export function RulesExplorer({ view, kind, title, initialQuery = '' }: { view: 
     }, { replace: true });
   }, [setSp]);
   const setMode = (m: ViewMode) => { try { localStorage.setItem(VIEW_KEY, m); } catch { /* ok */ } setParam({ view: m }); };
-  const [selId, setSelId] = useState<string | null>(null);
+  const [selId, setSelId] = useState<string | null>(() => sp.get('rule'));   // deep link ?rule=<id> (ex.: vindo da tela NAT)
   const [focusChain, setFocusChain] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -211,7 +211,7 @@ export function RulesExplorer({ view, kind, title, initialQuery = '' }: { view: 
 }
 
 /* ================================================================== LISTA */
-const LIST_COLS = '18px 36px 100px minmax(170px,1.3fr) 58px minmax(96px,0.9fr) minmax(96px,0.9fr) 68px 74px 74px 76px 70px 84px minmax(120px,1fr)';
+const LIST_COLS = '18px 36px 124px minmax(170px,1.3fr) 58px minmax(96px,0.9fr) minmax(96px,0.9fr) 68px 74px 74px 76px 70px 84px minmax(120px,1fr)';
 function ListView({ rules, total, idx, kind, title, selId, onOpen, onChain, sortKey, sortDir, onSort, onResetSort }: {
   rules: FwRule[]; total: number; idx: Map<string, number>; kind: FwKind; title: string; selId: string | null; onOpen: (id: string) => void; onChain: (k: string) => void;
   sortKey: SortKey; sortDir: 1 | -1; onSort: (k: SortKey) => void; onResetSort: () => void;
@@ -667,7 +667,7 @@ function RuleDrawer({ rule, view, idx, onClose, onJump, onChain }: { rule: FwRul
                       <Kv k="Origem" v={fmtList(rule.src)} /><Kv k="Porta origem" v={rule.sport.join(',') || '*'} />
                       <Kv k="Destino" v={fmtList(rule.dst)} /><Kv k="Porta destino" v={rule.dport.join(',') || '*'} />
                       <Kv k="Entrada (iif)" v={rule.iif.join(' ') || '*'} /><Kv k="Saída (oif)" v={rule.oif.join(' ') || '*'} />
-                      <Kv k="Estado (conntrack)" v={rule.ct_state.join(' ') || '—'} /><Kv k="Tradução (NAT)" v={rule.nat ? `${rule.nat.type} → ${rule.nat.to_addr ?? 'auto'}${rule.nat.to_port ? `:${rule.nat.to_port}` : ''}` : '—'} />
+                      <Kv k="Estado (conntrack)" v={rule.ct_state.join(' ') || '—'} /><Kv k="Tradução (NAT)" v={rule.nat ? `${rule.nat.type} → ${rule.nat.to_addr ?? 'auto'}${rule.nat.to_port ? `:${rule.nat.to_port}` : ''}` : ['DNAT', 'SNAT', 'REDIRECT'].includes(rule.action) ? `${rule.action} → destino não exposto (alvo xt do iptables-nft; ver tela NAT)` : '—'} />
                       {rule.other.length > 0 && <div className="col-span-2"><Kv k="Outras condições" v={rule.other.join(' · ')} /></div>}
                     </div>
                   )}

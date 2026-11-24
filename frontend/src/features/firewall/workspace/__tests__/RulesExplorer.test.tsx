@@ -95,4 +95,8 @@ describe('Firewall Rules multi-view', () => {
     ui();
     expect(tab(/Fluxo/)).toHaveAttribute('aria-selected', 'true');
   });
+  it('?rule=<id> abre o detalhe da regra direto (link vindo do NAT)', async () => {
+    ui('/firewall/rules?rule=id2');
+    expect(await screen.findByRole('tab', { name: 'Origem/Destino' })).toBeInTheDocument();   // abas do drawer da regra
+  });
 });
