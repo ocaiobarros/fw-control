@@ -2,6 +2,7 @@
  * Zonas / Links de Internet / Redes Internas — abrem no OBSERVADO (inferido do host, com evidência).
  * O candidato (modelo do produto) fica na segunda aba. Nada aqui altera o host.
  */
+import { DualLinks } from './DualLinks';
 import { AlertTriangle, Boxes, Globe2, Info, Network, ScrollText, type LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
@@ -138,9 +139,10 @@ export function LinksObservedPage() {
   const ifs = useInterfaces();
   const live = useMemo(() => Object.fromEntries((ifs.data?.items ?? []).map((i) => [i.name, { rx: i.rx_bps, tx: i.tx_bps, err: i.rx_errors == null ? null : (i.rx_errors ?? 0) + (i.tx_errors ?? 0), drop: i.rx_dropped == null ? null : (i.rx_dropped ?? 0) + (i.tx_dropped ?? 0) }])), [ifs.data]);
   return (
-    <Shell icon={Globe2} title="Links de Internet" subtitle="WANs observadas: estado, gateway, tráfego agora e nas últimas 24 h (dados reais do host; nenhum teste ativo é feito)." legacy={<LegacyLinks />}>
+    <Shell icon={Globe2} title="Links de Internet" subtitle="Os dois links: saúde medida por dentro de cada um, failover e rotas do painel; tráfego agora e nas últimas 24 h." legacy={<LegacyLinks />}>
       {(v) => (
         <div className="space-y-3">
+          <DualLinks />
           <motion.div initial="hidden" animate="show" variants={{ show: { transition: { staggerChildren: 0.06 } } }} className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(320px,1fr))]">
             {v.wans.map((w) => <WanCard key={w.interface} w={w} live={live[w.interface]} />)}
           </motion.div>
@@ -157,7 +159,7 @@ export function LinksObservedPage() {
               <div className="flex items-center gap-2"><ScrollText className="size-4 text-alert" /><span className="text-[13px] font-semibold text-fg-strong">Detectado link-watch legado</span><SemBadge sem="alert">{v.link_watch.status ?? 'UNKNOWN'}</SemBadge></div>
               <ul className="mt-2 space-y-0.5 text-[12px] text-fg-secondary">{(v.link_watch.summary ?? []).map((l) => <li key={l}>{l}</li>)}</ul>
               <p className="m-0 mt-2 font-mono text-[11px] text-fg-tertiary">unit: {v.link_watch.unit_state ?? 'não instalada'} · cron: {v.link_watch.cron_refs?.length ? v.link_watch.cron_refs.join(', ') : 'nenhum'} · tabelas citadas: {v.link_watch.tables?.join(', ') || '—'}</p>
-              <p className="m-0 mt-1 text-[11px] text-fg-tertiary">Função inferida da leitura do script (não executado). Failover/SD-WAN do produto: FUTURE.</p>
+              <p className="m-0 mt-1 text-[11px] text-fg-tertiary">Função inferida da leitura do script (não executado). Ele está mascarado/parado e usa as tabelas 101/102; o failover do painel usa 201/202 — sem conflito.</p>
             </section>
           )}
         </div>

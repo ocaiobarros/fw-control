@@ -17,7 +17,7 @@ def _c(tmp_path, monkeypatch, calls):
         if op == "plan":
             return {"ok": True, "rules": req["rules"], "script": "add chain ...", "changes": [{"op": "ADD"}], "warnings": [], "hooks": {}}
         if op == "apply":
-            if not req["rules"]:
+            if req.get("domain", "rules") == "rules" and not req.get("rules"):
                 return {"ok": False, "error": "nenhuma mudança", "kind": "VALIDATION"}
             return {"ok": True, "tx": "abcdef012345", "deadline": time.time() + 120, "confirm_s": 120, "changes": [{"op": "ADD"}]}
         return {"ok": True, "tx": req.get("tx")}

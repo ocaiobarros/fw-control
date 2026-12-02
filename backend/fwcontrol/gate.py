@@ -26,6 +26,9 @@ GATE_CATALOG = [
     {"name": "FIREWALL_MANAGED_RULES", "group": "Segurança", "phase": "CURRENT", "authorized": True,
      "note": "autorizado pelo owner em 2026-12-02: regras do painel (liberar/bloquear/redirecionar) em chains próprias, "
              "com validação, transação atômica e desfazer automático em 120 s sem confirmação"},
+    {"name": "ROUTING_LINKS", "group": "Rede", "phase": "CURRENT", "authorized": True,
+     "note": "autorizado pelo owner em 2026-12-02: rotas do painel (proto 250), respostas pelo mesmo link e failover entre "
+             "dois links; nunca altera a rota do DHCP; desfazer automático em 120 s"},
     {"name": "STATIC_ROUTING", "group": "Rede", "phase": "CURRENT"}, {"name": "POLICY_ROUTING", "group": "Rede", "phase": "CURRENT"},
     {"name": "INTERFACE_MANAGEMENT", "group": "Rede", "phase": "CURRENT"}, {"name": "VLAN_MANAGEMENT", "group": "Rede", "phase": "CURRENT"},
     {"name": "WAN_LINK_MANAGEMENT", "group": "Rede", "phase": "CURRENT"}, {"name": "LAN_MANAGEMENT", "group": "Rede", "phase": "CURRENT"},

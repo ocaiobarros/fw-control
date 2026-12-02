@@ -22,10 +22,10 @@ import json
 import re
 from typing import Dict, List, Optional, Tuple
 
-KINDS = ("ALLOW_IN", "BLOCK_IN", "ALLOW_FWD", "BLOCK_FWD", "PORT_FWD")
+KINDS = ("ALLOW_IN", "BLOCK_IN", "ALLOW_FWD", "BLOCK_FWD", "PORT_FWD", "MASQ_OUT")
 KIND_LABEL = {"ALLOW_IN": "Liberar acesso ao firewall", "BLOCK_IN": "Bloquear acesso ao firewall",
               "ALLOW_FWD": "Liberar tráfego entre redes", "BLOCK_FWD": "Bloquear tráfego entre redes",
-              "PORT_FWD": "Redirecionar porta (DNAT)"}
+              "PORT_FWD": "Redirecionar porta (DNAT)", "MASQ_OUT": "Mascarar saída (MASQUERADE)"}
 PROTOS = ("tcp", "udp", "tcp+udp", "any")
 MAX_RULES = 300
 IFNAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,15}$")
@@ -121,7 +121,7 @@ def normalize(rule: dict, known_ifaces: Optional[set] = None) -> dict:
         raise Invalid("descrição: até 80 caracteres, sem aspas nem barra invertida")
     n = {"id": rid, "kind": kind, "enabled": bool(rule.get("enabled", True)), "proto": proto,
          "iif": _if(rule.get("iif"), "interface de entrada", known_ifaces),
-         "oif": _if(rule.get("oif"), "interface de saída", known_ifaces) if kind in ("ALLOW_FWD", "BLOCK_FWD") else None,
+         "oif": _if(rule.get("oif"), "interface de saída", known_ifaces) if kind in ("ALLOW_FWD", "BLOCK_FWD", "MASQ_OUT") else None,
          "src": _nets(rule.get("src"), "origem"),
          "dst": _nets(rule.get("dst"), "destino") if kind in ("ALLOW_FWD", "BLOCK_FWD", "PORT_FWD") else [],
          "dport": _ports(rule.get("dport"), "porta"), "to_addr": None, "to_port": None, "description": desc}
@@ -139,6 +139,10 @@ def normalize(rule: dict, known_ifaces: Optional[set] = None) -> dict:
         n["to_port"] = tp[0] if tp else None
         if n["to_port"] and (len(n["dport"]) > 1 or "-" in n["dport"][0]):
             raise Invalid("trocar a porta só é possível com uma única porta de entrada")
+    if kind == "MASQ_OUT":
+        if not n["oif"]:
+            raise Invalid("mascarar saída exige a interface de saída (ex.: enp1s0)")
+        n["iif"] = None
     if kind in ("BLOCK_IN", "BLOCK_FWD") and not (n["src"] or n["dst"] or n["dport"] or n["iif"] or n["oif"]):
         raise Invalid("bloqueio sem nenhum critério bloquearia TUDO — informe origem, destino, porta ou interface")
     if kind == "ALLOW_IN" and not (n["dport"] or n["src"]):
@@ -197,13 +201,15 @@ def _c(n: dict, suffix: str = "") -> str:
 
 def compile_rules(rules: List[dict]) -> Dict[str, List[str]]:
     """→ {'input': [...], 'forward': [...], 'nat': [...]} (corpos de regra nft, na ordem da lista)."""
-    out = {"input": [], "forward": [], "nat": []}
+    out = {"input": [], "forward": [], "nat": [], "postrouting": []}
     for n in rules:
         if not n["enabled"]:
             continue
         k = n["kind"]
         if k in ("ALLOW_IN", "BLOCK_IN"):
             out["input"].append(f"{_match(n)} {'accept' if k == 'ALLOW_IN' else 'drop'} {_c(n)}".strip())
+        elif k == "MASQ_OUT":
+            out["postrouting"].append(f"{_match(n)} masquerade {_c(n)}")
         elif k in ("ALLOW_FWD", "BLOCK_FWD"):
             out["forward"].append(f"{_match(n)} {'accept' if k == 'ALLOW_FWD' else 'drop'} {_c(n)}".strip())
         else:
@@ -238,6 +244,10 @@ def script(compiled: Dict[str, List[str]], hooks: Dict[str, Optional[dict]]) -> 
     L.append(f"flush chain {fam} {table} prerouting")
     for body in compiled["nat"]:
         L.append(f"add rule {fam} {table} prerouting {body}")
+    L.append(f"add chain {fam} {table} postrouting {{ type nat hook postrouting priority srcnat; policy accept; }}")
+    L.append(f"flush chain {fam} {table} postrouting")
+    for body in compiled.get("postrouting", []):
+        L.append(f"add rule {fam} {table} postrouting {body}")
     return "\n".join(L) + "\n"
 
 

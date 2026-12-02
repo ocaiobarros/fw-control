@@ -200,7 +200,7 @@ def test_dispatch_rejects_unknown_keys(tmp_path):
 def test_guard_reapplies_only_when_scripts_wiped_rules(tmp_path):
     nft = FakeNft()
     h = helper(tmp_path, nft)
-    assert h.guard()["noop"] == "sem regras do painel"
+    assert h.guard()["noop"] == "painel vazio"
     r = dispatch(h, {"op": "apply", "rules": RULES, "author": "admin"})
     dispatch(h, {"op": "confirm", "tx": r["tx"], "author": "admin"})
     n = len(nft.calls)

@@ -380,7 +380,7 @@ export interface ManagedRule {
   to_addr: string | null; to_port: string | null; description: string;
 }
 export interface ManagedChange { op: 'ADD' | 'REMOVE' | 'CHANGE' | 'REORDER'; id: string | null; rule?: ManagedRule; before?: ManagedRule }
-export interface ManagedPending { tx: string; by: string; at: number; deadline: number; remaining_s: number; rules: ManagedRule[]; reason: string; changes: ManagedChange[] }
+export interface ManagedPending { domain?: 'rules' | 'routes'; tx: string; by: string; at: number; deadline: number; remaining_s: number; rules: ManagedRule[]; reason: string; changes: ManagedChange[] }
 export interface ManagedStatus {
   gate: string; confirm_s: number;
   active: { rules: ManagedRule[]; tx: string | null; by: string | null; at: number | null; confirmed_by?: string; confirmed_at?: number };
@@ -389,3 +389,21 @@ export interface ManagedStatus {
 }
 export interface ManagedPlan { rules: ManagedRule[]; script: string; changes: ManagedChange[]; warnings: string[] }
 export interface ManagedEvent { ts: number; op: string; tx?: string; by?: string; result?: string; changes?: number; reason?: string; error?: string; problems?: string[]; note?: string }
+
+/* ---- Rotas e dois links (/network/links, /managed/routes/*) ---- */
+export interface LinkCfg { id: string; name: string; iface: string; gw: string; src: string; table: number; role: 'primary' | 'backup'; why?: string }
+export interface StaticRoute { id: string; dst: string; gw: string | null; dev: string; metric: number; description: string }
+export interface RoutesDoc { links: LinkCfg[]; failover: { enabled: boolean }; static_routes: StaticRoute[] }
+export interface LinkHealth extends LinkCfg {
+  state: 'UP' | 'DOWN' | 'NOT_CONFIGURED'; gateway_ok: boolean; gateway_rtt_ms: number | null; rtt_ms: number | null; loss_pct: number | null;
+  last_ok: number | null; history: { ts: number; state: string; rtt: number | null }[];
+}
+export interface LinksView {
+  gate: string; confirm_s: number; problems: string[];
+  active: { doc: RoutesDoc; tx: string | null; by: string | null; at: number | null };
+  failover: { on_backup: boolean; since: number | null; by: string | null };
+  kernel: { routes: unknown[]; rules: unknown[] } | null;
+  health: { links: LinkHealth[]; failover: { decision?: string; enabled: boolean }; targets: string[]; interval_s: number; events: { ts: number; kind: string; ok?: boolean; error?: string }[] } | null;
+  health_at: string | null; candidates: LinkCfg[];
+}
+export interface RoutesPlan { doc: RoutesDoc; script: string; changes: { op: string; what: string; item: Record<string, unknown> }[]; warnings: string[] }

@@ -36,7 +36,8 @@ const same = (a: ManagedRule[], b: ManagedRule[]) => JSON.stringify(a) === JSON.
 
 export function ManagedRules() {
   const st = useManaged();
-  const pending = st.data?.pending ?? null;
+  const pendingAny = st.data?.pending ?? null;
+  const pending = pendingAny && pendingAny.domain !== 'routes' ? pendingAny : null;
   const active = pending ? pending.rules : st.data?.active.rules;      // em vigor no kernel agora (pendente conta)
   const key = pending?.tx ?? st.data?.active.tx ?? 'none';
   const [draft, setDraft] = useState<ManagedRule[] | null>(null);
@@ -65,7 +66,7 @@ export function ManagedRules() {
         <div className="flex items-center gap-2">
           {dirty && <SemBadge sem="candidate">rascunho não aplicado</SemBadge>}
           {active && active.length > 0 && !hooksOk && <Tip content="As chains do painel não estão ligadas agora (os scripts podem ter recriado as tabelas). A guarda reaplica em até 1 minuto."><span><SemBadge sem="alert">reaplicando</SemBadge></span></Tip>}
-          <AddMenu onPick={(k) => setEdit(blank(k))} disabled={!!pending} />
+          <AddMenu onPick={(k) => setEdit(blank(k))} disabled={!!pendingAny} />
         </div>}>
         {rules.length === 0 ? (
           <EmptyNote title="Nenhuma regra do painel ainda" why="As regras atuais do firewall continuam vindo dos scripts (veja a aba Rules). Use “Nova regra” para liberar, bloquear ou redirecionar uma porta." />
@@ -96,12 +97,12 @@ export function ManagedRules() {
           </ol>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" disabled={!dirty || !!pending} onClick={() => setReview(true)}
+          <button type="button" disabled={!dirty || !!pendingAny} onClick={() => setReview(true)}
             className="flex h-9 items-center gap-1.5 rounded-md bg-accent px-4 text-[13px] font-semibold text-[var(--fg-on-accent)] disabled:opacity-40">
             <Eye className="size-4" />Revisar e aplicar
           </button>
           {dirty && <button type="button" onClick={() => setDraft(active ?? [])} className="h-9 rounded-md px-3 text-[12.5px] text-fg-secondary hover:text-fg">Descartar rascunho</button>}
-          {pending && <span className="text-[12px] text-alert">Há uma alteração aguardando confirmação (barra no topo).</span>}
+          {pendingAny && <span className="text-[12px] text-alert">Há uma alteração aguardando confirmação (barra no topo).</span>}
           <span className="text-[11.5px] text-fg-tertiary">Ordem importa: a primeira regra que casar decide (dentro das regras do painel).</span>
         </div>
       </Panel>

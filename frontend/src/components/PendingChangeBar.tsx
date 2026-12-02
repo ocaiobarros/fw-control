@@ -37,7 +37,7 @@ export function PendingChangeBar() {
                 : <>Prazo esgotado: desfazendo…</>}
               <span className="ml-1 text-fg-secondary">({p.changes.filter((c) => c.op !== 'REORDER').length} mudança(s) por {p.by}{p.reason ? ` · ${p.reason}` : ''})</span>
             </span>
-            <Link to="/firewall/painel" className="text-[12px] text-info">ver detalhes</Link>
+            <Link to={p.domain === 'routes' ? '/rede/links' : '/firewall/painel'} className="text-[12px] text-info">ver detalhes</Link>
             <button type="button" disabled={busy} onClick={() => rollback.mutate(p.tx)}
               className="flex h-8 items-center gap-1.5 rounded-md bg-surface-2 px-3 font-medium text-fg shadow-[inset_0_0_0_1px_var(--border-subtle)] hover:bg-[var(--hover)] disabled:opacity-50">
               <RotateCcw className="size-3.5" />Desfazer agora

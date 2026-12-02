@@ -25,7 +25,9 @@ import uuid
 from contextlib import contextmanager
 from typing import Callable, Dict, List, Optional
 
-from . import managed
+import ipaddress
+
+from . import managed, routing
 from .kmod_guard import check_ruleset
 
 STATE = os.environ.get("FWC_APPLY_STATE", "/var/lib/fw-control-apply")
@@ -128,9 +130,10 @@ class Helper:
         for key in ("input", "forward"):
             if hooks.get(key) is not None and not (h2.get(key) or {}).get("present"):
                 probs.append(f"desvio fwc:hook ausente em {key}")
-        n = sum(1 for i in j if "rule" in i and i["rule"].get("table") == "fwcontrol" and i["rule"].get("chain") == "prerouting")
-        if n != len(comp["nat"]):
-            probs.append(f"fwcontrol/prerouting: esperado {len(comp['nat'])}, encontrado {n}")
+        for ch, key in (("prerouting", "nat"), ("postrouting", "postrouting")):
+            n = sum(1 for i in j if "rule" in i and i["rule"].get("table") == "fwcontrol" and i["rule"].get("chain") == ch)
+            if n != len(comp.get(key, [])):
+                probs.append(f"fwcontrol/{ch}: esperado {len(comp.get(key, []))}, encontrado {n}")
         return probs
 
     def _arm(self, tx: str) -> None:
@@ -145,6 +148,73 @@ class Helper:
     def _disarm(self, tx: str) -> None:
         self.run(["systemctl", "stop", f"fwc-rollback-{tx}.timer"], None)
 
+    # ------------------------------------------------------------ rotas/links (domínio "routes")
+    def _ipj(self, *args):
+        r = self.run(["ip", "-j", "-4", *args], None)
+        if r.returncode != 0:
+            raise RuntimeError("ip falhou: " + (r.stderr or "")[:200])
+        return json.loads(r.stdout or "[]")
+
+    def _routes_have(self) -> dict:
+        # SEM filtro "proto 250": com o filtro o `ip -j` omite o campo protocol (bug real de 2026-12-02); filtramos aqui
+        return routing.current(self._ipj("route", "show", "table", "all"), self._ipj("rule", "show"))
+
+    def _connected(self) -> Dict[str, List[str]]:
+        out: Dict[str, List[str]] = {}
+        for i in self._ipj("addr", "show"):
+            for a in i.get("addr_info", []):
+                if a.get("family") == "inet" and a.get("local") and a.get("prefixlen") is not None:
+                    out.setdefault(i["ifname"], []).append(str(ipaddress.ip_interface(f"{a['local']}/{a['prefixlen']}").network))
+        return out
+
+    def routes_active(self) -> dict:
+        return self._load("routes_active.json", {"doc": routing.EMPTY, "tx": None, "by": None, "at": None})
+
+    def failover_state(self) -> dict:
+        return self._load("routes_failover.json", {"on_backup": False, "since": None, "by": None})
+
+    def _routes_build(self, doc, on_backup: Optional[bool] = None):
+        norm = routing.normalize(doc, self.ifaces(), self._connected())
+        if on_backup is None:
+            on_backup = self.failover_state()["on_backup"]
+        want = routing.desired(norm, bool(on_backup) and norm["failover"]["enabled"])
+        cmds = routing.commands(want, self._routes_have())
+        text = "\n".join(" ".join(c) for c in cmds) or "# nada a mudar no kernel"
+        return norm, want, cmds, text
+
+    def _routes_exec(self, cmds: List[List[str]]):
+        for c in cmds:
+            r = self.run(c, None)
+            if r.returncode != 0 and not (c[3] == "del" and "No such" in (r.stderr or "")):
+                raise RuntimeError(f"'{' '.join(c)}' falhou: " + (r.stderr or "")[:200])
+
+    # ------------------------------------------------------------ genérico por domínio
+    def _domain_cur(self, domain: str):
+        return self.active()["rules"] if domain == "rules" else self.routes_active()["doc"]
+
+    def _domain_build(self, domain: str, doc):
+        if domain == "rules":
+            norm, comp, hooks, text = self._build(doc)
+            return norm, (comp, hooks), text, managed.lockout_warnings(norm)
+        norm, want, cmds, text = self._routes_build(doc)
+        warns = []
+        if norm["failover"]["enabled"]:
+            warns.append("Failover ligado: se o link principal cair por 30 s e o reserva estiver respondendo, a navegação passa "
+                         "pelo reserva até o principal voltar. Durante o failover, a VPN que entra pelo link principal fica "
+                         "indisponível (ela entra pelo caminho da VPS normalmente).")
+        return norm, (want, cmds), text, warns
+
+    def _domain_exec(self, domain: str, payload, text: str):
+        if domain == "rules":
+            self._apply_text(text)
+            return self._verify(*payload)
+        want, cmds = payload
+        self._routes_exec(cmds)
+        return routing.matches(want, self._routes_have())
+
+    def _domain_diff(self, domain, old, new):
+        return managed.diff(old, new) if domain == "rules" else routing.diff(old, new)
+
     # ------------------------------------------------------------ ops
     def status(self) -> dict:
         a = self.active()
@@ -154,28 +224,47 @@ class Helper:
         except Exception as e:     # noqa: BLE001
             hooks = {"error": str(e)[:200]}
         if p:
-            p = {k: p[k] for k in ("tx", "by", "at", "deadline", "rules", "reason", "changes")}
+            p = {"domain": p.get("domain", "rules"), "rules": p.get("rules", []), "doc": p.get("doc"),
+                 **{k: p[k] for k in ("tx", "by", "at", "deadline", "reason", "changes")}}
             p["remaining_s"] = max(0, int(p["deadline"] - self.now()))
         return {"ok": True, "active": a, "pending": p, "hooks": hooks, "confirm_s": CONFIRM_S}
 
+    def routes_status(self) -> dict:
+        a = self.routes_active()
+        try:
+            have = self._routes_have()
+            p = self._load("pending.json")
+            doc = p["doc"] if p and p.get("domain") == "routes" else a["doc"]
+            norm = routing.normalize(doc, None, None)
+            want = routing.desired(norm, self.failover_state()["on_backup"] and norm["failover"]["enabled"])
+            probs = routing.matches(want, have)
+        except Exception as e:     # noqa: BLE001
+            have, probs = None, [str(e)[:200]]
+        return {"ok": True, "active": a, "failover": self.failover_state(), "kernel": have, "problems": probs,
+                "connected": self._connected(), "confirm_s": CONFIRM_S}
+
     def plan(self, req) -> dict:
-        norm, comp, hooks, text = self._build(req.get("rules"))
-        return {"ok": True, "rules": norm, "script": text, "changes": managed.diff(self.active()["rules"], norm),
-                "warnings": managed.lockout_warnings(norm), "hooks": hooks}
+        d = _domain(req)
+        doc = req.get("rules") if d == "rules" else req.get("doc")
+        norm, _payload, text, warns = self._domain_build(d, doc)
+        return {"ok": True, "domain": d, "rules": norm if d == "rules" else None, "doc": norm if d == "routes" else None,
+                "script": text, "changes": self._domain_diff(d, self._domain_cur(d), norm), "warnings": warns}
 
     def apply(self, req) -> dict:
         author = _author(req)
+        d = _domain(req)
         with self.lock():
             if self._load("pending.json"):
                 raise managed.Invalid("já existe uma alteração aguardando confirmação — confirme ou desfaça antes")
-            prev = self.active()
-            norm, comp, hooks, text = self._build(req.get("rules"))
-            changes = managed.diff(prev["rules"], norm)
+            prev = self._domain_cur(d)
+            norm, payload, text, _w = self._domain_build(d, req.get("rules") if d == "rules" else req.get("doc"))
+            changes = self._domain_diff(d, prev, norm)
             if not changes:
                 raise managed.Invalid("nenhuma mudança em relação ao que está aplicado")
             tx = uuid.uuid4().hex[:12]
-            pend = {"tx": tx, "by": author, "at": self.now(), "deadline": self.now() + CONFIRM_S, "rules": norm,
-                    "prev": prev, "reason": str(req.get("reason") or "")[:200], "changes": changes, "script": text}
+            pend = {"domain": d, "tx": tx, "by": author, "at": self.now(), "deadline": self.now() + CONFIRM_S,
+                    "rules": norm if d == "rules" else [], "doc": norm if d == "routes" else None,
+                    "prev_doc": prev, "reason": str(req.get("reason") or "")[:200], "changes": changes, "script": text}
             self._save("pending.json", pend)
             try:
                 self._arm(tx)                          # sem desfazer automático, não aplica
@@ -183,18 +272,20 @@ class Helper:
                 self._drop("pending.json")
                 raise
             try:
-                self._apply_text(text)
+                probs = self._domain_exec(d, payload, text)
             except Exception as e:
-                self._disarm(tx)
-                self._drop("pending.json")
-                self._log(op="apply", tx=tx, by=author, result="FAILED", error=str(e)[:300])
+                self._log(op="apply", domain=d, tx=tx, by=author, result="FAILED", error=str(e)[:300])
+                try:
+                    self._rollback_locked(tx, "apply-failed")      # rotas não são atômicas: volta ao anterior
+                finally:
+                    self._disarm(tx)
+                    self._drop("pending.json")
                 raise
-            probs = self._verify(comp, hooks)
             if probs:
-                self._log(op="apply", tx=tx, by=author, result="VERIFY_FAILED", problems=probs)
+                self._log(op="apply", domain=d, tx=tx, by=author, result="VERIFY_FAILED", problems=probs)
                 self._rollback_locked(tx, "verify")
                 raise RuntimeError("verificação pós-aplicação falhou, alteração desfeita: " + "; ".join(probs))
-            self._log(op="apply", tx=tx, by=author, result="PENDING", changes=len(changes), reason=pend["reason"])
+            self._log(op="apply", domain=d, tx=tx, by=author, result="PENDING", changes=len(changes), reason=pend["reason"])
             return {"ok": True, "tx": tx, "deadline": pend["deadline"], "confirm_s": CONFIRM_S, "changes": changes}
 
     def confirm(self, req) -> dict:
@@ -207,22 +298,28 @@ class Helper:
             if self.now() > p["deadline"]:
                 raise managed.Invalid("prazo de confirmação expirado — a alteração está sendo desfeita")
             self._disarm(tx)
-            self._save("active.json", {"rules": p["rules"], "tx": tx, "by": p["by"], "at": p["at"], "confirmed_by": author,
-                                       "confirmed_at": self.now(), "script": p["script"]})
+            meta = {"tx": tx, "by": p["by"], "at": p["at"], "confirmed_by": author, "confirmed_at": self.now(), "script": p["script"]}
+            if p.get("domain", "rules") == "rules":
+                self._save("active.json", {"rules": p["rules"], **meta})
+            else:
+                self._save("routes_active.json", {"doc": p["doc"], **meta})
+                if not p["doc"]["failover"]["enabled"]:
+                    self._save("routes_failover.json", {"on_backup": False, "since": self.now(), "by": author})
             self._drop("pending.json")
-            self._log(op="confirm", tx=tx, by=author, result="COMMITTED")
+            self._log(op="confirm", domain=p.get("domain", "rules"), tx=tx, by=author, result="COMMITTED")
             return {"ok": True, "tx": tx, "committed": True}
 
     def _rollback_locked(self, tx: str, by: str) -> dict:
         p = self._load("pending.json")
         if not p or p["tx"] != tx:
             return {"ok": True, "tx": tx, "noop": True}
-        prev_rules = (p.get("prev") or {}).get("rules", [])
-        _n, comp, hooks, text = self._build(prev_rules)
-        self._apply_text(text)
+        d = p.get("domain", "rules")
+        prev = p["prev_doc"] if "prev_doc" in p else (p.get("prev") or {}).get("rules", [])
+        _n, payload, text, _w = self._domain_build(d, prev)
+        self._domain_exec(d, payload, text)
         self._drop("pending.json")
         self._disarm(tx)
-        self._log(op="rollback", tx=tx, by=by, result="RESTORED", restored_rules=len(prev_rules))
+        self._log(op="rollback", domain=d, tx=tx, by=by, result="RESTORED")
         return {"ok": True, "tx": tx, "restored": True}
 
     def rollback(self, req) -> dict:
@@ -231,32 +328,65 @@ class Helper:
         with self.lock():
             return self._rollback_locked(tx, author)
 
+    def failover(self, req) -> dict:
+        """Chamado pelo monitor de links (ou manualmente): 'backup' = navegação pelo reserva; 'primary' = volta ao normal.
+        Só existe se o failover estiver CONFIRMADO no documento de rotas. Nunca apaga a rota do DHCP."""
+        author = _author(req)
+        state = req.get("state")
+        if state not in ("backup", "primary"):
+            raise managed.Invalid("estado deve ser backup|primary")
+        with self.lock():
+            doc = self.routes_active()["doc"]
+            if not doc["failover"]["enabled"]:
+                raise managed.Invalid("failover não está ligado")
+            p = self._load("pending.json")
+            if p and p.get("domain") == "routes":
+                raise managed.Invalid("há alteração de rotas pendente de confirmação")
+            on = state == "backup"
+            if self.failover_state()["on_backup"] == on:
+                return {"ok": True, "noop": True, "on_backup": on}
+            _n, want, cmds, _t = self._routes_build(doc, on)
+            self._routes_exec(cmds)
+            self._save("routes_failover.json", {"on_backup": on, "since": self.now(), "by": author})
+            self._log(op="failover", domain="routes", by=author, result="BACKUP" if on else "PRIMARY", commands=len(cmds))
+            return {"ok": True, "on_backup": on}
+
     def reapply(self) -> dict:
-        """Após o inframais-rede recriar as tabelas: reaplica o conjunto vigente (pendente, se houver; senão o confirmado)."""
+        """Após o inframais-rede recriar as tabelas / networkd mexer nas rotas: reaplica o vigente dos dois domínios."""
         with self.lock():
             p = self._load("pending.json")
             if p and self.now() > p["deadline"]:       # ex.: reboot com alteração pendente (o temporizador transitório some)
                 self._log(op="reapply", note="pendente expirada sem confirmação → desfeita", tx=p["tx"])
-                return self._rollback_locked(p["tx"], "reapply-expired")
-            rules = p["rules"] if p else self.active()["rules"]
+                self._rollback_locked(p["tx"], "reapply-expired")
+                p = None
+            rd = p.get("domain", "rules") if p else None
+            rules = p["rules"] if rd == "rules" else self.active()["rules"]
             _n, comp, hooks, text = self._build(rules)
             self._apply_text(text)
-            self._log(op="reapply", result="OK", rules=len(rules), pending=bool(p))
-            return {"ok": True, "rules": len(rules)}
+            doc = p["doc"] if rd == "routes" else self.routes_active()["doc"]
+            _n2, _want, cmds, _t = self._routes_build(doc)
+            self._routes_exec(cmds)
+            self._log(op="reapply", result="OK", rules=len(rules), route_cmds=len(cmds), pending=bool(p))
+            return {"ok": True, "rules": len(rules), "route_cmds": len(cmds)}
 
     def guard(self) -> dict:
-        """A cada minuto (timer): se os scripts recriaram as tabelas (some o desvio/as regras do painel), reaplica.
-        Não faz nada quando o estado real já confere ou quando o painel não tem regras."""
+        """A cada minuto (timer): se os scripts recriaram as tabelas ou o networkd removeu rotas do painel, reaplica.
+        Não faz nada quando o estado real já confere ou quando o painel não tem nada."""
         p = self._load("pending.json")
         if p and self.now() > p["deadline"] + 30:          # temporizador perdido (reboot/erro): desfaz
             return self.reapply()
-        rules = p["rules"] if p else self.active()["rules"]
-        if not rules:
-            return {"ok": True, "noop": "sem regras do painel"}
-        comp = managed.compile_rules(managed.normalize_all(rules, self.ifaces()))
-        hooks = managed.find_hooks(self._nft_json())
-        if not self._verify(comp, hooks):
-            return {"ok": True, "noop": "estado confere"}
+        rd = p.get("domain", "rules") if p else None
+        rules = p["rules"] if rd == "rules" else self.active()["rules"]
+        doc = p["doc"] if rd == "routes" else self.routes_active()["doc"]
+        need = False
+        if rules:
+            comp = managed.compile_rules(managed.normalize_all(rules, self.ifaces()))
+            need = bool(self._verify(comp, managed.find_hooks(self._nft_json())))
+        if not need:
+            _n, _w, cmds, _t = self._routes_build(doc)
+            need = bool(cmds)
+        if not need:
+            return {"ok": True, "noop": "estado confere" if rules or doc["links"] or doc["static_routes"] else "painel vazio"}
         return self.reapply()
 
     def history(self, limit=50) -> dict:
@@ -275,6 +405,13 @@ def _author(req) -> str:
     return a
 
 
+def _domain(req) -> str:
+    d = req.get("domain") or "rules"
+    if d not in ("rules", "routes"):
+        raise managed.Invalid("domínio inválido")
+    return d
+
+
 def _tx(req) -> str:
     t = req.get("tx")
     if not isinstance(t, str) or not TX_RE.match(t):
@@ -282,17 +419,17 @@ def _tx(req) -> str:
     return t
 
 
-ALLOWED_KEYS = {"op", "rules", "author", "reason", "tx"}
+ALLOWED_KEYS = {"op", "rules", "doc", "domain", "state", "author", "reason", "tx"}
 
 
 def dispatch(h: Helper, req: dict) -> dict:
-    ops = {"status": lambda r: h.status(), "plan": h.plan, "apply": h.apply, "confirm": h.confirm,
-           "rollback": h.rollback, "history": lambda r: h.history()}
+    ops = {"status": lambda r: h.status(), "routes_status": lambda r: h.routes_status(), "plan": h.plan, "apply": h.apply,
+           "confirm": h.confirm, "rollback": h.rollback, "failover": h.failover, "history": lambda r: h.history()}
     if not isinstance(req, dict) or not set(req) <= ALLOWED_KEYS or req.get("op") not in ops:
         return {"ok": False, "error": "bad request"}
     try:
         return ops[req["op"]](req)
-    except managed.Invalid as e:
+    except (managed.Invalid, routing.Invalid) as e:
         return {"ok": False, "error": str(e)[:400], "kind": "VALIDATION"}
     except Exception as e:      # noqa: BLE001
         return {"ok": False, "error": str(e)[:400], "kind": "APPLY_ERROR"}

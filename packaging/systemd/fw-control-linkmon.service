@@ -1,0 +1,32 @@
+[Unit]
+Description=FIREWALL CONTROL linkmon (saúde dos links por caminho próprio + failover automático; owner 2026-12-02)
+After=network-online.target fw-control-apply-helper.socket
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fw-control
+Group=fw-control
+Environment=PYTHONPATH=/usr/lib/fw-control FWC_OBSERVED_DIR=/var/lib/fw-control/observed
+ExecStart=/usr/bin/python3 -m fwcontrol.linkmon
+Restart=always
+RestartSec=5
+# Só CAP_NET_RAW (ping). Rede: apenas os 3 alvos públicos de teste e faixas privadas (gateways dos links).
+CapabilityBoundingSet=CAP_NET_RAW
+AmbientCapabilities=CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fw-control/observed
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+IPAddressDeny=any
+IPAddressAllow=1.1.1.1 9.9.9.9 8.8.8.8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+SystemCallFilter=@system-service
+UMask=0027
+MemoryMax=96M
+CPUQuota=10%

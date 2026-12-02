@@ -53,3 +53,8 @@ Ver docs/runbooks/VPN-AD-infra-ad.md. Fingerprint PRE-VPNAD-20261121T225225 × P
 ## CHG-005 — 2026-12-02 — Escrita no firewall de produção (Regras do painel)
 Autorizado pelo owner. Chains próprias + desvio após `ct state invalid drop`; transação atômica; desfazer automático em 120 s.
 Prova: teste TEST-NET desfeito sozinho (15:05:02→15:07:02) e ciclo aplicar/confirmar/remover OK. Detalhes: runbooks/CHG-005-escrita-regras-do-painel.md
+
+## CHG-006 — 2026-12-02 — Rotas e dois links (failover) pelo painel
+Autorizado pelo owner. Itens proto 250 apenas; rota do DHCP intocada. 1ª aplicação desfeita automaticamente pela verificação (bug do
+filtro proto no `ip -j`, corrigido em 0.1.41 com teste). 2ª aplicação confirmada; encaminhamento idêntico em 12 casos. Link 2 sem internet
+(falta NAT no MikroTik) → failover bloqueado. Detalhes: runbooks/CHG-006-rotas-e-dois-links.md

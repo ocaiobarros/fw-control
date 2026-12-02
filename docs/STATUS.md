@@ -2,7 +2,7 @@
 
 > Leia este arquivo primeiro. Prompt vigente: `docs/prompts/FIREWALL_CONTROL_ENTERPRISE_PROMPT_v6.md`.
 
-**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign 2026 + VPN com Active Directory — fw-control **0.1.39 INSTALADO** (ESCRITA: Regras do painel em produção — CHG-005; NAT operacional; VPN pela web — CHG-004) (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**78/80 PASS**)
+**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign 2026 + VPN com Active Directory — fw-control **0.1.41 INSTALADO** (ESCRITA: Regras do painel — CHG-005; rotas e dois links — CHG-006; NAT operacional; VPN pela web — CHG-004) (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**78/80 PASS**)
 **PRODUCT MODE:** escrita LIMITADA · **GATE:** FIREWALL_MANAGED_RULES autorizado (CHG-005); demais gates de firewall/rede fechados
 
 ## DONE
@@ -82,3 +82,9 @@ ClickHouse DEFERRED_BY_BUDGET · TLS = RFC 9846 (8446 obsoleta) · API 127.0.0.1
   (UDP 1195 → 192.168.0.36) e na VPS (→ 100.109.137.40:1195). Captura de 15 min: 0 pacotes. Perfil inalterado.
 - Próximo: rotas/links (gate separado), NAT do painel integrado à tela NAT.
 - Testes: backend 198, frontend 65.
+
+## 2026-12-02 (tarde) — 0.1.40 → 0.1.41 — ROTAS E DOIS LINKS (CHG-006)
+- Rede → Links de Internet: dois links com saúde medida por dentro de cada um (linkmon), failover com histerese, rotas do painel (proto 250).
+- Produção: "respostas pelo mesmo link" aplicado e confirmado; navegação idêntica (12 casos). Link 2 (MikroTik) sem internet → failover bloqueado.
+- Pendente (owner/MikroTik): masquerade de 10.255.255.0/30 no MikroTik. Depois: ligar failover + regras de passagem/masquerade para enp1s0.
+- Testes: backend 215+, frontend 68.

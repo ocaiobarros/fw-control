@@ -312,6 +312,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     reg_versions(app, st, perm)
     from .routes_managed import register as reg_managed
     reg_managed(app, st, perm, reauth)
+    from .routes_links import register as reg_links
+    reg_links(app, st, perm, reauth)
 
     # Optional: serve the built SPA from the API process (single loopback listener, no nginx) — FWC_UI_DIR
     ui = os.environ.get("FWC_UI_DIR")
