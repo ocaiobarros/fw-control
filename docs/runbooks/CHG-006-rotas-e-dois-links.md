@@ -61,3 +61,14 @@ proibido sem janela). A entrada pela VPS (Tailscale) continua funcionando.
   "Peer Connection Initiated", AUTH_FAILED esperado. PIDs das VPNs inalterados (1032, 1205211).
 - Limitação: o log da VPN mostra 10.255.255.1 como origem desses clientes (não o IP real).
 - Pendente: perfil InfraMais-VPN-AD.ovpn precisa de `remote 177.105.243.117 1195` (avisar o agente do DC antes).
+
+## 2026-12-02 19:18 — VPN antiga (UDP 1194) também entra pelo MikroTik
+
+- MikroTik (backup antes: `antes-fw-inframais-vpn1194.rsc`; `/root/mikrotik-hex-export-20261202-antes-vpn1194.rsc`):
+  dstnat `Link-FREEWAY udp 1194 → 10.255.255.2:1194` + srcnat `→ 10.255.255.1` pela ether5 (mesmo esquema da 1195;
+  o accept forward de dst-nat já existia).
+- Firewall: regra do painel `vpn1194mkt` (ALLOW_IN enp1s0, origem 10.255.255.1, UDP 1194) — tx 1b72142cb707, confirmada.
+- Teste: cliente sem certificado → 177.105.243.117:1194: servidor (PID 1032, não reiniciado) respondeu e validou o
+  certificado do servidor no cliente; recusou por "peer did not return a certificate" (esperado).
+- Perfis 1194 (gerados por /usr/local/sbin/mooo-vpn e novo-usuario-vpn.sh) NÃO foram alterados: continuam
+  vpn.inframais.srv.br e 157.254.54.10. Acrescentar a Freeway só com horário combinado com o Caio.
