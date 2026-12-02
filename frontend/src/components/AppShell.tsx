@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
+import { PendingChangeBar } from './PendingChangeBar';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
@@ -70,6 +71,7 @@ export function AppShell() {
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar onPalette={() => setPalette(true)} onMenu={() => setMenu(true)} />
             <ObserveBanner />
+            <PendingChangeBar />
             <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div

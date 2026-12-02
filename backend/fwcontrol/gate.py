@@ -23,6 +23,9 @@ GATE_CATALOG = [
      "note": "autorizado pelo owner em 2026-11-23: criar/revogar/baixar usuários da VPN por certificado pela web (via mooo-vpn)"},
     {"name": "VPN_AD_SESSION_DISCONNECT", "group": "VPN", "phase": "CURRENT", "authorized": True,
      "note": "ação única autorizada pelo owner (CHG-003): encerrar sessão na VPN com Active Directory (gerência 7506)"},
+    {"name": "FIREWALL_MANAGED_RULES", "group": "Segurança", "phase": "CURRENT", "authorized": True,
+     "note": "autorizado pelo owner em 2026-12-02: regras do painel (liberar/bloquear/redirecionar) em chains próprias, "
+             "com validação, transação atômica e desfazer automático em 120 s sem confirmação"},
     {"name": "STATIC_ROUTING", "group": "Rede", "phase": "CURRENT"}, {"name": "POLICY_ROUTING", "group": "Rede", "phase": "CURRENT"},
     {"name": "INTERFACE_MANAGEMENT", "group": "Rede", "phase": "CURRENT"}, {"name": "VLAN_MANAGEMENT", "group": "Rede", "phase": "CURRENT"},
     {"name": "WAN_LINK_MANAGEMENT", "group": "Rede", "phase": "CURRENT"}, {"name": "LAN_MANAGEMENT", "group": "Rede", "phase": "CURRENT"},

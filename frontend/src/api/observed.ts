@@ -1,8 +1,8 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, saveBlob } from '../lib/api';
 import type {
   AsnRow, ComplianceObs, Drift, GeoRow, NetworkOwnership, Observed, ObservedInterface, ObservedNat, ObservedRoutes, ObservedRuleset,
-  ObservedVpn, Ownership, NfWritersView, DriftDiff, CollectorErrorGroup, DriftView, LdapConfig, LdapConfigView, LdapTest, ProtectionView, QosView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun, NatViewData } from './types';
+  ObservedVpn, Ownership, NfWritersView, DriftDiff, CollectorErrorGroup, DriftView, LdapConfig, LdapConfigView, LdapTest, ProtectionView, QosView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun, NatViewData, ManagedChange, ManagedEvent, ManagedPlan, ManagedRule, ManagedStatus } from './types';
 
 const live = { refetchInterval: 10_000 };
 export const useInterfaces = () => useQuery({ queryKey: ['obs', 'if'], queryFn: () => api<Observed<ObservedInterface>>('/observed/interfaces'), ...live });
@@ -91,3 +91,19 @@ export const useVersions = (scope: 'ruleset' | 'routing') =>
   useQuery({ queryKey: ['history', 'versions', scope], queryFn: () => api<{ items: VersionItem[]; note: string; kernel_audit_available: boolean }>('/history/versions', { query: { scope } }), refetchInterval: 60_000 });
 export const useVersionDiff = (scope: 'ruleset' | 'routing', a: string | null, b: string | null) =>
   useQuery({ queryKey: ['history', 'diff', scope, a, b], queryFn: () => api<{ diff: DriftDiff; identical: boolean; summary: Record<string, number> }>('/history/versions/diff', { query: { scope, a: a!, b: b! } }), enabled: !!a && !!b && a !== b });
+
+/* ---- regras do painel (escrita em produção) ---- */
+export const useManaged = () => useQuery({
+  queryKey: ['managed'], queryFn: () => api<ManagedStatus>('/managed/rules'), retry: false,
+  refetchInterval: (q) => (q.state.data?.pending ? 3_000 : 30_000),
+});
+export const useManagedHistory = () => useQuery({ queryKey: ['managed', 'hist'], queryFn: () => api<{ events: ManagedEvent[] }>('/managed/history'), staleTime: 10_000 });
+export const useManagedPlan = () => useMutation({ mutationFn: (rules: ManagedRule[]) => api<ManagedPlan>('/managed/plan', { method: 'POST', body: { rules } }) });
+function useManagedAction<V>(fn: (v: V) => Promise<unknown>) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSettled: () => { void qc.invalidateQueries({ queryKey: ['managed'] }); void qc.invalidateQueries({ queryKey: ['obs'] }); } });
+}
+export const useManagedApply = () => useManagedAction((v: { rules: ManagedRule[]; reason: string }) =>
+  api<{ tx: string; deadline: number; confirm_s: number; changes: ManagedChange[] }>('/managed/apply', { method: 'POST', body: v }));
+export const useManagedConfirm = () => useManagedAction((tx: string) => api(`/managed/confirm/${tx}`, { method: 'POST' }));
+export const useManagedRollback = () => useManagedAction((tx: string) => api(`/managed/rollback/${tx}`, { method: 'POST' }));

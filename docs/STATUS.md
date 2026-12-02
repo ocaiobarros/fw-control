@@ -2,8 +2,8 @@
 
 > Leia este arquivo primeiro. Prompt vigente: `docs/prompts/FIREWALL_CONTROL_ENTERPRISE_PROMPT_v6.md`.
 
-**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign 2026 + VPN com Active Directory — fw-control **0.1.36 INSTALADO** (NAT operacional; regras multi-view; VPN pela web — CHG-004) (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**78/80 PASS**)
-**PRODUCT MODE:** OBSERVE_ONLY · **GATE:** ADOPTION_NOT_AUTHORIZED (todos os gates de firewall e networking fechados)
+**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign 2026 + VPN com Active Directory — fw-control **0.1.39 INSTALADO** (ESCRITA: Regras do painel em produção — CHG-005; NAT operacional; VPN pela web — CHG-004) (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**78/80 PASS**)
+**PRODUCT MODE:** escrita LIMITADA · **GATE:** FIREWALL_MANAGED_RULES autorizado (CHG-005); demais gates de firewall/rede fechados
 
 ## DONE
 - M0 discovery (ownership MULTIPLE_MANAGERS, arqueologia, baselines v1/v4) · M1 arquitetura v0.2, adoption gates granulares, STANDARDS-MATRIX (117 entradas, RFC Editor 2026-11-21)
@@ -73,3 +73,12 @@ ClickHouse DEFERRED_BY_BUDGET · TLS = RFC 9846 (8446 obsoleta) · API 127.0.0.1
 - Regras: alvo xt opaco mantém a AÇÃO real (DNAT, não CONTINUE); `?rule=<id>` abre o detalhe da regra por link.
 - Sessões: `?nat=1`, timeout legível (4d 12h), coluna NAT sem corte.
 - Testes: backend 174, frontend 60. Fingerprint por release: NO UNAUTHORIZED CHANGE; VPN PIDs 1032/1205211 inalterados.
+
+## 2026-12-02 — 0.1.37 → 0.1.39 — ESCRITA EM PRODUÇÃO (CHG-005)
+- Firewall → Regras do painel: liberar/bloquear entrada, liberar/bloquear passagem, redirecionar porta. Plano com o nft exato,
+  reautenticação, aplicação atômica, barra global de confirmação, desfazer automático em 120 s, histórico, reaplicação após os scripts.
+- Prova em produção: desfazer automático (15:05:02→15:07:02) e confirmar/remover OK. Painel vazio ao final.
+- VPN AD 1195: firewall OK nos dois caminhos (WAN enp3s0 e VPS via Tailscale); nada chega — faltam encaminhamentos no roteador
+  (UDP 1195 → 192.168.0.36) e na VPS (→ 100.109.137.40:1195). Captura de 15 min: 0 pacotes. Perfil inalterado.
+- Próximo: rotas/links (gate separado), NAT do painel integrado à tela NAT.
+- Testes: backend 198, frontend 65.

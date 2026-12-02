@@ -30,7 +30,7 @@ export function TopBar({ onPalette, onMenu }: { onPalette: () => void; onMenu?: 
       <span className="hidden min-w-0 md:flex"><HealthStrip /></span>
       <span className="min-w-2 flex-1" />
       <Tip content="ADOPTION_NOT_AUTHORIZED: o produto apenas observa. Nenhuma alteração é aplicada ao firewall.">
-        <span className="shrink-0"><SemBadge sem="inspect" className="whitespace-nowrap"><Eye className="size-3" /><span className="hidden sm:inline"> observe only</span></SemBadge></span>
+        <span className="shrink-0"><Tip content="Escrita no firewall ligada só para as Regras do painel (chains próprias, desfazer automático). Rotas, interfaces e regras dos scripts: somente leitura."><span><SemBadge sem="allow" className="whitespace-nowrap"><Eye className="size-3" /><span className="hidden sm:inline"> escrita: regras do painel</span></SemBadge></span></Tip></span>
       </Tip>
       <ConnectionStatus />
       <button

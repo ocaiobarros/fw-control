@@ -19,6 +19,14 @@ case "$1" in configure)
       systemctl enable --now fw-control-ldap-helper.socket >/dev/null 2>&1 || true
       systemctl stop fw-control-ldap-helper.service >/dev/null 2>&1 || true
       # helper da PKI da VPN por certificado (criar/revogar via web; autorizado pelo owner 2026-11-23)
+      # escrita das regras do painel em produção (owner 2026-12-02): helper sob demanda + reaplicação após o
+      # inframais-rede + guarda a cada minuto. Nada é aplicado aqui: sem regras do painel, reapply/guard não mudam o firewall.
+      systemctl enable --now fw-control-apply-helper.socket >/dev/null 2>&1 || true
+      systemctl stop fw-control-apply-helper.service >/dev/null 2>&1 || true
+      if systemctl cat inframais-rede.service >/dev/null 2>&1; then
+        systemctl enable fw-control-rules.service >/dev/null 2>&1 || true
+      fi
+      systemctl enable --now fw-control-rules-guard.timer >/dev/null 2>&1 || true
       if [ -x /usr/local/sbin/mooo-vpn ]; then
         systemctl enable --now fw-control-vpn-pki-helper.socket >/dev/null 2>&1 || true
         systemctl stop fw-control-vpn-pki-helper.service >/dev/null 2>&1 || true

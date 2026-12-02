@@ -8,10 +8,13 @@ systemctl stop fw-control-history.service >/dev/null 2>&1 || true
 systemctl stop fw-control-snapshot-helper.service >/dev/null 2>&1 || true
 systemctl stop fw-control-ldap-helper.service >/dev/null 2>&1 || true
 systemctl stop fw-control-vpn-pki-helper.service >/dev/null 2>&1 || true
+systemctl stop fw-control-apply-helper.service >/dev/null 2>&1 || true
 case "$1" in remove|deconfigure)
   systemctl stop fw-control-snapshot-helper.socket fw-control-ldap-helper.socket >/dev/null 2>&1 || true
   systemctl stop fw-control-ldap-helper.socket fw-control-vpn-pki-helper.socket >/dev/null 2>&1 || true
   systemctl disable fw-control-vpn-pki-helper.socket >/dev/null 2>&1 || true
+  # remover o pacote NÃO apaga as regras do painel do kernel (isso mudaria o firewall); só para de reaplicá-las
+  systemctl disable --now fw-control-apply-helper.socket fw-control-rules-guard.timer fw-control-rules.service >/dev/null 2>&1 || true
   systemctl disable fw-control-api.service fw-control-collector.service fw-control-history.service fw-control-snapshot-helper.socket fw-control-ldap-helper.socket >/dev/null 2>&1 || true
 ;; esac
 exit 0

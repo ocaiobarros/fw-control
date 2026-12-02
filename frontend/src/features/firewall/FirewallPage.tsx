@@ -8,6 +8,7 @@ import { ago } from '../../lib/format';
 import { cn, SemBadge, Shimmer, Tip } from '../../ui/primitives';
 import { AddressLists, ServicesTab } from './workspace/ObjectsTabs';
 import { RulesExplorer } from './workspace/RulesExplorer';
+import { ManagedRules } from './managed/ManagedRules';
 
 const Sessions = lazy(() => import('../sessions/SessionsPage'));
 import { useCandidate } from '../../candidate/CandidateContext';
@@ -19,6 +20,7 @@ import { PolicyList } from './PolicyList';
 
 const TABS = [
   { id: 'rules', label: 'Rules' },
+  { id: 'painel', label: 'Regras do painel' },
   { id: 'nat', label: 'NAT' },
   { id: 'mangle', label: 'Mangle' },
   { id: 'raw', label: 'Raw' },
@@ -48,7 +50,7 @@ export default function FirewallPage() {
         <span className="grid size-9 place-items-center rounded-lg bg-surface-2 text-fg-strong shadow-[inset_0_0_0_1px_var(--border-subtle)]"><Shield className="size-[18px]" /></span>
         <div className="min-w-0">
           <h1 className="m-0 text-[18px] font-semibold tracking-tight text-fg-strong">Firewall</h1>
-          <p className="m-0 text-[12.5px] text-fg-secondary">Ruleset real do host (nftables), na ordem de avaliação. Edição só no candidato; aplicação não autorizada.</p>
+          <p className="m-0 text-[12.5px] text-fg-secondary">Ruleset real do host (nftables), na ordem de avaliação. Regras do painel: escrita em produção com desfazer automático.</p>
         </div>
         <span className="flex-1" />
         <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-fg-tertiary">
@@ -83,6 +85,7 @@ export default function FirewallPage() {
         : <RulesExplorer key="raw" view={view.data} kind="raw" title="Raw" />)}
       {view.data && tab === 'services' && <ServicesTab view={view.data} onFilter={(p) => go('rules', p)} />}
       {view.data && tab === 'address-lists' && <AddressLists view={view.data} />}
+      {tab === 'painel' && <ManagedRules />}
       {tab === 'connections' && <Sessions />}
       {tab === 'explicar' && <WhyTab />}
       {tab === 'candidato' && <PolicyList openNew={!!sp.get('novo')} query={sp.get('q') ?? ''} />}

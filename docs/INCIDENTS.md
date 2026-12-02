@@ -49,3 +49,7 @@ Ver docs/runbooks/VPN-AD-infra-ad.md. Fingerprint PRE-VPNAD-20261121T225225 × P
   apontada para porta vazia; cópia apagada em seguida. Produção: index.txt/CRL com hashes idênticos antes/depois da instalação 0.1.22;
   fingerprint NO UNAUTHORIZED CHANGE; PIDs da VPN 1032/1205211 inalterados. 154 testes backend, 42 frontend.
 - Painel antigo (mooo-vpn-painel :9443) continua funcionando; os dois usam a mesma CA e o mesmo registro.
+
+## CHG-005 — 2026-12-02 — Escrita no firewall de produção (Regras do painel)
+Autorizado pelo owner. Chains próprias + desvio após `ct state invalid drop`; transação atômica; desfazer automático em 120 s.
+Prova: teste TEST-NET desfeito sozinho (15:05:02→15:07:02) e ciclo aplicar/confirmar/remover OK. Detalhes: runbooks/CHG-005-escrita-regras-do-painel.md

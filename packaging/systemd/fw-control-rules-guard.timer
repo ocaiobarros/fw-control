@@ -1,0 +1,10 @@
+[Unit]
+Description=FIREWALL CONTROL: guarda das regras do painel (a cada minuto)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

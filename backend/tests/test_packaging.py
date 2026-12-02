@@ -21,6 +21,9 @@ def test_units_bind_loopback_and_have_no_caps_except_helper():
         b = open(f).read()
         if "snapshot-helper" in f:
             assert "CapabilityBoundingSet=CAP_NET_ADMIN CAP_BPF" in b
+        elif any(k in f for k in ("apply-helper", "fw-control-rules")):   # escrita das regras do painel (owner 2026-12-02)
+            assert "CapabilityBoundingSet=CAP_NET_ADMIN\n" in b and "NoNewPrivileges=yes" in b
+            assert "ProtectKernelModules=yes" in b and "IPAddressDeny=any" in b
         else:
             assert "CapabilityBoundingSet=\n" in b and "NoNewPrivileges=yes" in b
     assert "listen 127.0.0.1:8743" in open(os.path.join(ROOT, "packaging/nginx/fw-control.conf")).read()

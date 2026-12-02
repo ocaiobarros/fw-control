@@ -30,7 +30,7 @@ export function Sidebar({ mobile = false, onNavigate }: { mobile?: boolean; onNa
         {!collapsed && (
           <span className="min-w-0 leading-tight">
             <span className="block truncate text-[13px] font-semibold tracking-tight text-fg-strong">Firewall Control</span>
-            <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-fg-tertiary">observe only</span>
+            <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-fg-tertiary">regras do painel ativas</span>
           </span>
         )}
       </div>

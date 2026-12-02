@@ -371,3 +371,21 @@ export interface NatViewData {
   inbound: NatInbound[]; outbound: NatOutbound[]; structural: NatStructural[];
   sessions: { sampled: number; snat: number; dnat: number; both: number; none: number } | null;
 }
+
+/* ---- Regras do painel aplicadas em produção (/managed/*) ---- */
+export type ManagedKind = 'ALLOW_IN' | 'BLOCK_IN' | 'ALLOW_FWD' | 'BLOCK_FWD' | 'PORT_FWD';
+export interface ManagedRule {
+  id: string; kind: ManagedKind; enabled: boolean; proto: 'tcp' | 'udp' | 'tcp+udp' | 'any';
+  iif: string | null; oif: string | null; src: string[]; dst: string[]; dport: string[];
+  to_addr: string | null; to_port: string | null; description: string;
+}
+export interface ManagedChange { op: 'ADD' | 'REMOVE' | 'CHANGE' | 'REORDER'; id: string | null; rule?: ManagedRule; before?: ManagedRule }
+export interface ManagedPending { tx: string; by: string; at: number; deadline: number; remaining_s: number; rules: ManagedRule[]; reason: string; changes: ManagedChange[] }
+export interface ManagedStatus {
+  gate: string; confirm_s: number;
+  active: { rules: ManagedRule[]; tx: string | null; by: string | null; at: number | null; confirmed_by?: string; confirmed_at?: number };
+  pending: ManagedPending | null;
+  hooks: Record<string, { present: boolean; after_handle: number | null } | null>;
+}
+export interface ManagedPlan { rules: ManagedRule[]; script: string; changes: ManagedChange[]; warnings: string[] }
+export interface ManagedEvent { ts: number; op: string; tx?: string; by?: string; result?: string; changes?: number; reason?: string; error?: string; problems?: string[]; note?: string }

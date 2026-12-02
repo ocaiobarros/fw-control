@@ -1,0 +1,35 @@
+[Unit]
+Description=FIREWALL CONTROL apply helper (regras do painel; transação atômica + desfazer automático; owner 2026-12-02)
+Requires=fw-control-apply-helper.socket
+
+[Service]
+Type=simple
+Environment=PYTHONPATH=/usr/lib/fw-control FWC_HELPER_ALLOWED_USERS=fw-control
+ExecStart=/usr/bin/python3 -m fwcontrol.apply_helper
+StateDirectory=fw-control-apply
+StateDirectoryMode=0700
+# Só CAP_NET_ADMIN (nft). Sem rede IP. Fala com o systemd (AF_UNIX) apenas para armar/desarmar o desfazer automático.
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+UMask=0077
+MemoryMax=128M
+CPUQuota=30%

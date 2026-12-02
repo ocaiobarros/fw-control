@@ -1,0 +1,28 @@
+[Unit]
+Description=FIREWALL CONTROL: reaplica as regras do painel depois que o inframais-rede recria as tabelas
+After=inframais-rede.service
+PartOf=inframais-rede.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PYTHONPATH=/usr/lib/fw-control
+ExecStart=/usr/bin/python3 -m fwcontrol.apply_helper reapply
+
+[Install]
+WantedBy=inframais-rede.service
+# Só CAP_NET_ADMIN (nft) + D-Bus do systemd (desarmar o temporizador). Escreve apenas no estado do helper.
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fw-control-apply
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+SystemCallFilter=@system-service
+UMask=0077
