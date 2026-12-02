@@ -48,3 +48,16 @@ proibido sem janela). A entrada pela VPS (Tailscale) continua funcionando.
 - Regras do painel (tx e80440854d4c, confirmada): bloqueios 853 e torrent para enp1s0 (igual ao link 1),
   passagem LAN/VLAN20/VLAN30 → enp1s0, masquerade das três redes pela enp1s0. Sem efeito enquanto o link 1 está no ar.
 - Failover ligado (tx 21d081abe86e, confirmada). Rota padrão continua a do DHCP pela enp3s0; decisão do linkmon: "normal".
+
+## 2026-12-02 19:09 — VPN AD (UDP 1195) entrando pelo MikroTik (Freeway 177.105.243.117)
+
+- MikroTik (backup antes: `antes-fw-inframais-vpn1195.rsc` no MikroTik; `/root/mikrotik-hex-export-20261202-antes-vpn1195.rsc`):
+  - nat dstnat `in-interface=Link-FREEWAY udp 1195 → 10.255.255.2:1195`
+  - nat srcnat `out-interface=ether5 dst 10.255.255.2 udp 1195 → src-nat 10.255.255.1` (a resposta do OpenVPN, que não usa
+    multihome, sai pela rota conectada do /30 — sem reiniciar o openvpn-server@infra-ad)
+  - filter forward `accept connection-nat-state=dstnat in-interface=Link-FREEWAY` antes do "DROP GERAL"
+- Firewall: regra do painel `vpnad1195mkt` (ALLOW_IN enp1s0, origem 10.255.255.1, UDP 1195) — tx 36c54090f4ac, confirmada.
+- Teste: cliente OpenVPN de teste (dev null, usuário inexistente) → 177.105.243.117:1195: TLS 1.3 completo,
+  "Peer Connection Initiated", AUTH_FAILED esperado. PIDs das VPNs inalterados (1032, 1205211).
+- Limitação: o log da VPN mostra 10.255.255.1 como origem desses clientes (não o IP real).
+- Pendente: perfil InfraMais-VPN-AD.ovpn precisa de `remote 177.105.243.117 1195` (avisar o agente do DC antes).
