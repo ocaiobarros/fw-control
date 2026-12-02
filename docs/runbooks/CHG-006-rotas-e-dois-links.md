@@ -37,3 +37,14 @@ e o botão "Ligar failover" é liberado. Para a LAN sair pelo link 2 durante o f
 ## Limitação conhecida
 Durante o failover, a VPN que entra pelo link 1 fica indisponível (o OpenVPN responde pela rota padrão; resolver exigiria `multihome` e reinício,
 proibido sem janela). A entrada pela VPS (Tailscale) continua funcionando.
+
+## 2026-12-02 (noite) — link 2 liberado e failover LIGADO
+
+- MikroTik hEX (SSH 10.255.255.1:2603; 2602 é Winbox): a causa da falta de internet era o filtro forward
+  (só passa `IP's Liberados`, que estava vazia → "DROP GERAL"). O masquerade para a lista WAN já existia.
+  Corrigido com uma linha: `/ip firewall address-list add list="IP's Liberados" address=10.255.255.0/30`.
+  Backups: no MikroTik `antes-fw-inframais-link2.rsc`; no firewall `/root/mikrotik-hex-export-20261202.rsc`.
+- Teste: saída pelo link 2 = 177.105.243.117 (Freeway), 10–21 ms; linkmon wan1 UP, wan2 UP.
+- Regras do painel (tx e80440854d4c, confirmada): bloqueios 853 e torrent para enp1s0 (igual ao link 1),
+  passagem LAN/VLAN20/VLAN30 → enp1s0, masquerade das três redes pela enp1s0. Sem efeito enquanto o link 1 está no ar.
+- Failover ligado (tx 21d081abe86e, confirmada). Rota padrão continua a do DHCP pela enp3s0; decisão do linkmon: "normal".
