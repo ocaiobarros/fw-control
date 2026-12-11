@@ -13,6 +13,8 @@ CapabilityBoundingSet=CAP_NET_ADMIN
 AmbientCapabilities=
 NoNewPrivileges=yes
 ProtectSystem=strict
+# Exceções de DNS por origem (owner 2026-12-11): escreve SÓ o arquivo do painel nesta pasta; recarrega via /run/unbound.ctl.
+ReadWritePaths=-/etc/unbound/unbound.conf.d
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

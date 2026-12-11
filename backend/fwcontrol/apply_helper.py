@@ -27,11 +27,15 @@ from typing import Callable, Dict, List, Optional
 
 import ipaddress
 
-from . import managed, routing
+from . import dnsexc, managed, routing
 from .kmod_guard import check_ruleset
 
 STATE = os.environ.get("FWC_APPLY_STATE", "/var/lib/fw-control-apply")
 NFT = os.environ.get("FWC_NFT", "/usr/sbin/nft")
+DNS_DIR = os.environ.get("FWC_DNS_DIR", "/etc/unbound/unbound.conf.d")
+DNS_MAIN = os.environ.get("FWC_DNS_MAIN", "/etc/unbound/unbound.conf")
+DNS_LOG = os.environ.get("FWC_DNS_LOG", "/var/lib/unbound/consultas.log")
+IP_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 CONFIRM_S = 120
 TX_RE = re.compile(r"^[a-f0-9]{12}$")
 AUTHOR_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -44,8 +48,9 @@ def _run(argv: List[str], stdin: Optional[str] = None) -> subprocess.CompletedPr
 
 class Helper:
     def __init__(self, runner: Runner = _run, state: str = STATE, ifaces: Optional[Callable[[], set]] = None,
-                 kmod=check_ruleset, now=time.time):
+                 kmod=check_ruleset, now=time.time, dns_dir: str = DNS_DIR, dns_main: str = DNS_MAIN, dns_log: str = DNS_LOG):
         self.run, self.dir, self.kmod, self.now = runner, state, kmod, now
+        self.dns_dir, self.dns_main, self.dns_log = dns_dir, dns_main, dns_log
         self.ifaces = ifaces or (lambda: set(os.listdir("/sys/class/net")))
         os.makedirs(state, mode=0o700, exist_ok=True)
 
@@ -140,7 +145,8 @@ class Helper:
         r = self.run(["systemd-run", f"--unit=fwc-rollback-{tx}", f"--on-active={CONFIRM_S}", "--timer-property=AccuracySec=1s",
                       "--setenv=PYTHONPATH=/usr/lib/fw-control", "--description=fw-control: desfazer automatico se nao confirmado",
                       "-p", "CapabilityBoundingSet=CAP_NET_ADMIN", "-p", "NoNewPrivileges=yes", "-p", "ProtectSystem=strict",
-                      "-p", "ReadWritePaths=/var/lib/fw-control-apply", "-p", "ProtectKernelModules=yes",
+                      "-p", "ReadWritePaths=/var/lib/fw-control-apply", "-p", f"ReadWritePaths=-{self.dns_dir}",
+                      "-p", "ProtectKernelModules=yes",
                       "/usr/bin/python3", "-m", "fwcontrol.apply_helper", "rollback", tx], None)
         if r.returncode != 0:
             raise RuntimeError("não foi possível armar o desfazer automático (nada foi aplicado): " + (r.stderr or "")[:200])
@@ -188,14 +194,105 @@ class Helper:
             if r.returncode != 0 and not (c[3] == "del" and "No such" in (r.stderr or "")):
                 raise RuntimeError(f"'{' '.join(c)}' falhou: " + (r.stderr or "")[:200])
 
+    # ------------------------------------------------------------ exceções de DNS por origem (domínio "dns")
+    def dns_active(self) -> dict:
+        return self._load("dns_active.json", {"doc": dnsexc.EMPTY, "tx": None, "by": None, "at": None})
+
+    def _dns_path(self) -> str:
+        return os.path.join(self.dns_dir, dnsexc.CONF_NAME)
+
+    def _dns_read(self) -> Optional[str]:
+        try:
+            with open(self._dns_path(), encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            return None
+
+    def _dns_base(self, with_global: bool) -> dict:
+        return dnsexc.read_config(self.dns_dir, self.dns_main, with_global)
+
+    def _dns_put(self, text: Optional[str]) -> None:
+        path = self._dns_path()
+        if text is None:
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+            return
+        tmp = path + ".fwc-new"                      # sem sufixo .conf: o include-toplevel *.conf não enxerga
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o644)                         # o unbound (usuário unbound) relê no reload
+        os.replace(tmp, path)
+
+    def _dns_zones(self, view: str) -> str:
+        r = self.run(["unbound-control", "view_list_local_zones", view], None)
+        return r.stdout if r.returncode == 0 else ""
+
+    def _dns_write(self, text: Optional[str], norm: Optional[dict] = None) -> List[str]:
+        """Troca o arquivo, valida com unbound-checkconf e recarrega SEM perder o cache. Falhou → volta o anterior."""
+        old = self._dns_read()
+        self._dns_put(text)
+        chk = self.run(["unbound-checkconf"], None)
+        if chk.returncode != 0:
+            self._dns_put(old)
+            raise dnsexc.Invalid("o unbound recusou a configuração (nada foi aplicado): " + ((chk.stderr or "") + (chk.stdout or ""))[:300])
+        r = self.run(["unbound-control", "reload_keep_cache"], None)
+        if r.returncode != 0 or "error" in (r.stdout or "").lower():
+            self._dns_put(old)
+            self.run(["unbound-control", "reload_keep_cache"], None)
+            raise RuntimeError("unbound-control reload falhou (arquivo anterior restaurado): " + ((r.stderr or "") + (r.stdout or ""))[:300])
+        st = self.run(["unbound-control", "status"], None)
+        probs = [] if st.returncode == 0 else ["unbound não respondeu ao status após recarregar"]
+        return probs + (dnsexc.check_loaded(norm, self._dns_zones) if norm else [])
+
+    def dns_status(self) -> dict:
+        a = self.dns_active()
+        p = self._load("pending.json")
+        cur = self._dns_read()
+        try:
+            base = self._dns_base(False)
+            expected = dnsexc.render(p["doc"] if p and p.get("domain") == "dns" else a["doc"], base)
+            views, err = dnsexc.views_summary(base), None
+        except Exception as e:     # noqa: BLE001
+            expected, views, err = None, [], str(e)[:200]
+        drift = None
+        if cur is not None and expected is not None and cur != expected:
+            drift = ("o arquivo existe mas ainda não é gerenciado pelo painel" if not self._load("dns_active.json")
+                     else "o arquivo foi alterado fora do painel")
+        return {"ok": True, "active": a, "views": views, "file": self._dns_path(), "file_exists": cur is not None,
+                "drift": drift, "error": err, "confirm_s": CONFIRM_S}
+
+    def dns_recent(self, req) -> dict:
+        src = req.get("src")
+        if not isinstance(src, str) or not IP_RE.match(src):
+            raise dnsexc.Invalid("IP inválido")
+        try:
+            with open(self.dns_log, "rb") as f:
+                f.seek(0, os.SEEK_END)
+                f.seek(max(0, f.tell() - 8 * 1024 * 1024))
+                data = f.read().decode("utf-8", "replace").splitlines()[1:]
+        except OSError as e:
+            raise RuntimeError("não consegui ler o log do DNS: " + str(e)[:100])
+        return {"ok": True, **dnsexc.recent(data, src)}
+
     # ------------------------------------------------------------ genérico por domínio
     def _domain_cur(self, domain: str):
+        if domain == "dns":
+            return self.dns_active()["doc"]
         return self.active()["rules"] if domain == "rules" else self.routes_active()["doc"]
 
     def _domain_build(self, domain: str, doc):
         if domain == "rules":
             norm, comp, hooks, text = self._build(doc)
             return norm, (comp, hooks), text, managed.lockout_warnings(norm)
+        if domain == "dns":
+            base = self._dns_base(True)
+            norm, warns = dnsexc.normalize(doc, base)
+            text = dnsexc.render(norm, base)
+            return norm, (text, norm), text, warns
         norm, want, cmds, text = self._routes_build(doc)
         warns = []
         if norm["failover"]["enabled"]:
@@ -208,11 +305,15 @@ class Helper:
         if domain == "rules":
             self._apply_text(text)
             return self._verify(*payload)
+        if domain == "dns":
+            return self._dns_write(*payload)
         want, cmds = payload
         self._routes_exec(cmds)
         return routing.matches(want, self._routes_have())
 
     def _domain_diff(self, domain, old, new):
+        if domain == "dns":
+            return dnsexc.diff(old, new)
         return managed.diff(old, new) if domain == "rules" else routing.diff(old, new)
 
     # ------------------------------------------------------------ ops
@@ -247,7 +348,7 @@ class Helper:
         d = _domain(req)
         doc = req.get("rules") if d == "rules" else req.get("doc")
         norm, _payload, text, warns = self._domain_build(d, doc)
-        return {"ok": True, "domain": d, "rules": norm if d == "rules" else None, "doc": norm if d == "routes" else None,
+        return {"ok": True, "domain": d, "rules": norm if d == "rules" else None, "doc": norm if d != "rules" else None,
                 "script": text, "changes": self._domain_diff(d, self._domain_cur(d), norm), "warnings": warns}
 
     def apply(self, req) -> dict:
@@ -263,8 +364,10 @@ class Helper:
                 raise managed.Invalid("nenhuma mudança em relação ao que está aplicado")
             tx = uuid.uuid4().hex[:12]
             pend = {"domain": d, "tx": tx, "by": author, "at": self.now(), "deadline": self.now() + CONFIRM_S,
-                    "rules": norm if d == "rules" else [], "doc": norm if d == "routes" else None,
+                    "rules": norm if d == "rules" else [], "doc": norm if d != "rules" else None,
                     "prev_doc": prev, "reason": str(req.get("reason") or "")[:200], "changes": changes, "script": text}
+            if d == "dns":
+                pend["prev_text"] = self._dns_read()
             self._save("pending.json", pend)
             try:
                 self._arm(tx)                          # sem desfazer automático, não aplica
@@ -301,6 +404,8 @@ class Helper:
             meta = {"tx": tx, "by": p["by"], "at": p["at"], "confirmed_by": author, "confirmed_at": self.now(), "script": p["script"]}
             if p.get("domain", "rules") == "rules":
                 self._save("active.json", {"rules": p["rules"], **meta})
+            elif p["domain"] == "dns":
+                self._save("dns_active.json", {"doc": p["doc"], **meta})
             else:
                 self._save("routes_active.json", {"doc": p["doc"], **meta})
                 if not p["doc"]["failover"]["enabled"]:
@@ -315,8 +420,11 @@ class Helper:
             return {"ok": True, "tx": tx, "noop": True}
         d = p.get("domain", "rules")
         prev = p["prev_doc"] if "prev_doc" in p else (p.get("prev") or {}).get("rules", [])
-        _n, payload, text, _w = self._domain_build(d, prev)
-        self._domain_exec(d, payload, text)
+        if d == "dns":                     # volta o ARQUIVO anterior byte a byte (não depende de revalidar o documento)
+            self._dns_write(p.get("prev_text"))
+        else:
+            _n, payload, text, _w = self._domain_build(d, prev)
+            self._domain_exec(d, payload, text)
         self._drop("pending.json")
         self._disarm(tx)
         self._log(op="rollback", domain=d, tx=tx, by=by, result="RESTORED")
@@ -407,7 +515,7 @@ def _author(req) -> str:
 
 def _domain(req) -> str:
     d = req.get("domain") or "rules"
-    if d not in ("rules", "routes"):
+    if d not in ("rules", "routes", "dns"):
         raise managed.Invalid("domínio inválido")
     return d
 
@@ -419,17 +527,18 @@ def _tx(req) -> str:
     return t
 
 
-ALLOWED_KEYS = {"op", "rules", "doc", "domain", "state", "author", "reason", "tx"}
+ALLOWED_KEYS = {"op", "rules", "doc", "domain", "state", "author", "reason", "tx", "src"}
 
 
 def dispatch(h: Helper, req: dict) -> dict:
     ops = {"status": lambda r: h.status(), "routes_status": lambda r: h.routes_status(), "plan": h.plan, "apply": h.apply,
-           "confirm": h.confirm, "rollback": h.rollback, "failover": h.failover, "history": lambda r: h.history()}
+           "confirm": h.confirm, "rollback": h.rollback, "failover": h.failover, "history": lambda r: h.history(),
+           "dns_status": lambda r: h.dns_status(), "dns_recent": h.dns_recent}
     if not isinstance(req, dict) or not set(req) <= ALLOWED_KEYS or req.get("op") not in ops:
         return {"ok": False, "error": "bad request"}
     try:
         return ops[req["op"]](req)
-    except (managed.Invalid, routing.Invalid) as e:
+    except (managed.Invalid, routing.Invalid, dnsexc.Invalid) as e:
         return {"ok": False, "error": str(e)[:400], "kind": "VALIDATION"}
     except Exception as e:      # noqa: BLE001
         return {"ok": False, "error": str(e)[:400], "kind": "APPLY_ERROR"}

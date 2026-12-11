@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, saveBlob } from '../lib/api';
 import type {
   AsnRow, ComplianceObs, Drift, GeoRow, NetworkOwnership, Observed, ObservedInterface, ObservedNat, ObservedRoutes, ObservedRuleset,
-  ObservedVpn, Ownership, NfWritersView, DriftDiff, CollectorErrorGroup, DriftView, LdapConfig, LdapConfigView, LdapTest, ProtectionView, QosView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun, NatViewData, ManagedChange, ManagedEvent, ManagedPlan, ManagedRule, ManagedStatus, LinksView, RoutesDoc, RoutesPlan } from './types';
+  ObservedVpn, Ownership, NfWritersView, DriftDiff, CollectorErrorGroup, DriftView, LdapConfig, LdapConfigView, LdapTest, ProtectionView, QosView, VpnAdEvent, VpnAdSession, VpnAdView, FirewallView, HostLogPage, NetworkView, ProbeCatalog, ProdExplain, RankMeta, Sessions, StandardRow, TopResp, Topology, VpnDryRun, NatViewData, ManagedChange, ManagedEvent, ManagedPlan, ManagedRule, ManagedStatus, LinksView, RoutesDoc, RoutesPlan, DnsDoc, DnsPlan, DnsRecent, DnsView } from './types';
 
 const live = { refetchInterval: 10_000 };
 export const useInterfaces = () => useQuery({ queryKey: ['obs', 'if'], queryFn: () => api<Observed<ObservedInterface>>('/observed/interfaces'), ...live });
@@ -101,7 +101,7 @@ export const useManagedHistory = () => useQuery({ queryKey: ['managed', 'hist'],
 export const useManagedPlan = () => useMutation({ mutationFn: (rules: ManagedRule[]) => api<ManagedPlan>('/managed/plan', { method: 'POST', body: { rules } }) });
 function useManagedAction<V>(fn: (v: V) => Promise<unknown>) {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: fn, onSettled: () => { void qc.invalidateQueries({ queryKey: ['managed'] }); void qc.invalidateQueries({ queryKey: ['obs'] }); void qc.invalidateQueries({ queryKey: ['links'] }); } });
+  return useMutation({ mutationFn: fn, onSettled: () => { void qc.invalidateQueries({ queryKey: ['managed'] }); void qc.invalidateQueries({ queryKey: ['obs'] }); void qc.invalidateQueries({ queryKey: ['links'] }); void qc.invalidateQueries({ queryKey: ['dnsexc'] }); } });
 }
 export const useManagedApply = () => useManagedAction((v: { rules: ManagedRule[]; reason: string }) =>
   api<{ tx: string; deadline: number; confirm_s: number; changes: ManagedChange[] }>('/managed/apply', { method: 'POST', body: v }));
@@ -115,3 +115,11 @@ export const useRoutesApply = () => useManagedAction((v: { doc: RoutesDoc; reaso
   api<{ tx: string; deadline: number }>('/managed/routes/apply', { method: 'POST', body: v }));
 export const useFailover = () => useManagedAction((v: { state: 'backup' | 'primary'; reason: string }) =>
   api<{ on_backup: boolean }>('/network/links/failover', { method: 'POST', body: v }));
+
+/* ---- exceções de DNS por origem ---- */
+export const useDnsExceptions = () => useQuery({ queryKey: ['dnsexc'], queryFn: () => api<DnsView>('/dns/exceptions'), refetchInterval: 15_000, retry: false });
+export const useDnsRecent = (src: string | null) => useQuery({
+  queryKey: ['dnsexc', 'recent', src], queryFn: () => api<DnsRecent>('/dns/exceptions/recent', { query: { src: src! } }), enabled: !!src, staleTime: 15_000, retry: false });
+export const useDnsPlan = () => useMutation({ mutationFn: (doc: DnsDoc) => api<DnsPlan>('/managed/dns/plan', { method: 'POST', body: { doc } }) });
+export const useDnsApply = () => useManagedAction((v: { doc: DnsDoc; reason: string }) =>
+  api<{ tx: string; deadline: number }>('/managed/dns/apply', { method: 'POST', body: v }));

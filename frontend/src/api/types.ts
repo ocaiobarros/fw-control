@@ -380,7 +380,7 @@ export interface ManagedRule {
   to_addr: string | null; to_port: string | null; description: string;
 }
 export interface ManagedChange { op: 'ADD' | 'REMOVE' | 'CHANGE' | 'REORDER'; id: string | null; rule?: ManagedRule; before?: ManagedRule }
-export interface ManagedPending { domain?: 'rules' | 'routes'; tx: string; by: string; at: number; deadline: number; remaining_s: number; rules: ManagedRule[]; reason: string; changes: ManagedChange[] }
+export interface ManagedPending { domain?: 'rules' | 'routes' | 'dns'; tx: string; by: string; at: number; deadline: number; remaining_s: number; rules: ManagedRule[]; reason: string; changes: ManagedChange[] }
 export interface ManagedStatus {
   gate: string; confirm_s: number;
   active: { rules: ManagedRule[]; tx: string | null; by: string | null; at: number | null; confirmed_by?: string; confirmed_at?: number };
@@ -407,3 +407,15 @@ export interface LinksView {
   health_at: string | null; candidates: LinkCfg[];
 }
 export interface RoutesPlan { doc: RoutesDoc; script: string; changes: { op: string; what: string; item: Record<string, unknown> }[]; warnings: string[] }
+
+/* ---- Exceções de DNS por origem (/dns/exceptions, /managed/dns/*) ---- */
+export interface DnsException { id: string; name: string; src: string; domains: string[] }
+export interface DnsDoc { exceptions: DnsException[] }
+export interface DnsBaseView { net: string; view: string; view_first: boolean; blocked: string[] }
+export interface DnsView {
+  gate: string; confirm_s: number; file: string; file_exists: boolean; drift: string | null; error: string | null;
+  active: { doc: DnsDoc; tx: string | null; by: string | null; at: number | null; confirmed_by?: string; confirmed_at?: number };
+  views: DnsBaseView[];
+}
+export interface DnsPlan { doc: DnsDoc; script: string; changes: { op: 'ADD' | 'REMOVE' | 'CHANGE'; what: string; item: DnsException; before?: DnsException }[]; warnings: string[] }
+export interface DnsRecent { src: string; queries: number; blocked: { name: string; zone: string; type: string; count: number; last: string }[]; from: string | null; to: string | null }

@@ -2,7 +2,7 @@
 
 > Leia este arquivo primeiro. Prompt vigente: `docs/prompts/FIREWALL_CONTROL_ENTERPRISE_PROMPT_v6.md`.
 
-**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign 2026 + VPN com Active Directory — fw-control **0.1.41 INSTALADO** (ESCRITA: Regras do painel — CHG-005; rotas e dois links — CHG-006; NAT operacional; VPN pela web — CHG-004) (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**78/80 PASS**)
+**CURRENT MILESTONE:** Correção de rumo (realidade) + redesign 2026 + VPN com Active Directory — fw-control **0.1.42 INSTALADO** (ESCRITA: Regras do painel — CHG-005; rotas e dois links — CHG-006; NAT operacional; VPN pela web — CHG-004) (OBSERVE_ONLY). Matriz: docs/GAP-ANALYSIS-REALITY-vs-SCOPE.md (**78/80 PASS**)
 **PRODUCT MODE:** escrita LIMITADA · **GATE:** FIREWALL_MANAGED_RULES autorizado (CHG-005); demais gates de firewall/rede fechados
 
 ## DONE
@@ -82,6 +82,12 @@ ClickHouse DEFERRED_BY_BUDGET · TLS = RFC 9846 (8446 obsoleta) · API 127.0.0.1
   (UDP 1195 → 192.168.0.36) e na VPS (→ 100.109.137.40:1195). Captura de 15 min: 0 pacotes. Perfil inalterado.
 - Próximo: rotas/links (gate separado), NAT do painel integrado à tela NAT.
 - Testes: backend 198, frontend 65.
+
+## 2026-12-11 — 0.1.41 → 0.1.42 — EXCEÇÕES DE DNS POR ORIGEM (CHG-009)
+- Tela Security › Exceções de DNS: libera nomes bloqueados pelo unbound para UMA máquina (view própria = cópia da view dela +
+  transparent nos nomes). Helper `apply` ganhou o domínio `dns` (checkconf + reload_keep_cache + verificação + desfazer em 120 s).
+- Unit do apply-helper: `ReadWritePaths=-/etc/unbound/unbound.conf.d`. Testes: backend 229 ✓, frontend 72 ✓.
+- Exceção da Helena (172.16.1.204 → graph.facebook.com) migrada para o painel (tx 187da9a9dfa4).
 
 ## 2026-12-02 (tarde) — 0.1.40 → 0.1.41 — ROTAS E DOIS LINKS (CHG-006)
 - Rede → Links de Internet: dois links com saúde medida por dentro de cada um (linkmon), failover com histerese, rotas do painel (proto 250).

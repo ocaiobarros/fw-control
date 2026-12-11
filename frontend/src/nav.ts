@@ -2,7 +2,7 @@
 import {
   Activity, BookCheck, Boxes, Cable, FileClock, Flag, Gauge, GitBranch, GitPullRequestArrow, Globe2, History,
   LayoutDashboard, Layers, Network, Radar, Route, ScrollText, Server, Settings2, Shield, ShieldCheck, Split, Users, Waypoints,
-  Workflow, type LucideIcon, Fingerprint, Network as NetIcon, Shuffle, KeyRound, SearchCode,
+  Workflow, type LucideIcon, Fingerprint, Network as NetIcon, Shuffle, KeyRound, SearchCode, LockOpen,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -35,6 +35,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/firewall', label: 'Firewall', perm: 'policy.read', icon: Shield, keywords: 'regras chain hook nft explicar' },
     { path: '/objetos', label: 'Objetos', perm: 'objects.read', icon: Boxes, keywords: 'sets ipset grupos' },
     { path: '/nat', label: 'NAT', perm: 'nat.read', icon: Shuffle, keywords: 'dnat snat masquerade port forward' },
+    { path: '/dns/excecoes', label: 'Exceções de DNS', perm: 'policy.read', icon: LockOpen, keywords: 'dns unbound liberar bloqueio facebook view exceção' },
     { path: '/protecao', label: 'Proteção', perm: 'security.read', icon: ShieldCheck, keywords: 'conntrack invalid drops' },
     { path: '/qos', label: 'QoS', perm: 'network.read', icon: Gauge, keywords: 'tc qdisc class' },
     { path: '/vpn', label: 'VPN', perm: 'vpn.read', icon: KeyRound, keywords: 'openvpn clientes certificados tun0' },
