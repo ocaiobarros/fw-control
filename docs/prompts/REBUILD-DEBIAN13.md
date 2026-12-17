@@ -36,7 +36,7 @@ MOOOTECH/ex-TIs:
 | Roteamento/NAT | LAN e VLANs → internet; dual-WAN com failover (modem ⇄ Freeway) e "resposta pelo mesmo link" |
 | Firewall | política drop por padrão no input; nada administrativo exposto à WAN |
 | DHCP | LAN 172.16.0.100–172.16.1.199 (DNS 172.16.1.254 e 172.16.0.1, gw 172.16.0.1); VLAN 20 .20–.250; VLAN 30; **77 reservas** (migrar) |
-| DNS (unbound) | forward 1.1.1.1/8.8.8.8/9.9.9.9; zona `ad.grupoinframais.com.br` → DC 172.16.1.254; `unifi.` → 172.16.0.18; `drive.inframais.srv.br` e o painel resolvendo para o firewall na LAN; blocklist de malware diária (~212 mil entradas); bloqueio/liberação manual; **views por origem** (o Facebook foi LIBERADO para a rede toda em 14/12, CHG-011); exceções por origem (tela já existe) ; `serve-expired` ligado (CHG-010); log de consultas por IP (relatórios) |
+| DNS (unbound) | forward 1.1.1.1/8.8.8.8/9.9.9.9; zona `ad.grupoinframais.com.br` → DC 172.16.1.254; `unifi.` → 172.16.0.18; `drive.inframais.srv.br` e o painel resolvendo para o firewall na LAN; blocklist de malware (~212 mil entradas; hoje SEM atualização agendada — ver 3.1); bloqueio/liberação manual; **views por origem** (o Facebook foi LIBERADO para a rede toda em 14/12, CHG-011); exceções por origem (tela já existe) ; `serve-expired` ligado (CHG-010); log de consultas por IP (relatórios) |
 | VPN de usuários | **OpenVPN, login do AD + certificado por pessoa** (CA nova, emitida pelo painel). LDAP: `ldaps://dc01-inframais.ad.grupoinframais.com.br:636`, grupo `CN=GG_VPN_Usuarios,OU=Grupos,DC=ad,DC=grupoinframais,DC=com,DC=br`, conta de bind `svc.vpn.ldap` (**não alterar essa conta no AD**; a senha é pedida ao dono, nunca vai para log/argv/env/banco/API). Pool 192.168.51.0/24, push rota 172.16.0.0/23, DNS 172.16.0.1, domínio do AD, block-outside-dns. Entrada pelo **IP fixo 177.105.243.117** (MikroTik encaminha UDP 1195); reserva pelo modem 206.0.27.210 |
 | VPN de administração | **WireGuard só do dono**, porta UDP alta, no IP fixo. SSH e painel só por ela + LAN |
 | Túnel com a matriz | **WireGuard site-a-site** (substitui o Tailscale). Matriz hoje = `matriz-fw83`, IP público 45.182.17.45 — confirmar com o dono quem administra |
@@ -46,6 +46,32 @@ MOOOTECH/ex-TIs:
 | Relatórios de acesso | por máquina/usuário a partir do log de DNS (substitui o relatorio-acessos) |
 | Auditoria e alerta | log de quem fez o quê (já existe no FWC) + **vigia de acesso administrativo** com alerta (SSH, sudo, login no painel, VPN) |
 | QoS | hoje só fq_codel no WAN |
+
+### 3.1 Como a rede roda hoje (reproduzir igual, só tirando os ex-TIs do circuito)
+
+Levantado do ruleset vivo em 17/12/2026 (cópia completa em `estado/nft-ruleset.txt` do pacote de referência):
+
+- **Forward (policy drop):** established/related aceito; invalid drop; LAN (`enp4s0`) → WAN e LAN↔LAN livre;
+  OFICINA (VLAN 20) → WAN **e** LAN; VISITANTES (VLAN 30) → **só WAN** (isolada); nada entra nas VLANs 20/30 vindo de
+  outras redes; VPN usuários (tun0 antiga, tun1 AD) → LAN e OFICINA.
+- **Bloqueios de saída:** DNS-over-TLS (TCP 853) para a WAN; torrent (6881-6999, 51413).
+- **DNS forçado:** todo tráfego porta 53 de LAN/VLANs é **redirecionado** para o unbound local (ninguém usa DNS externo).
+- **NAT:** masquerade de LAN e VLANs nos **dois** links (modem e MikroTik/Freeway). MSS clamp no forward.
+- **Port-forward interno:** `172.16.0.1:8080` → **controlador UniFi 172.16.0.18:8080** (inform dos APs) com masquerade
+  de volta. Sem isso os APs perdem o controlador.
+- **DHCP:** LAN 172.16.0.100–172.16.1.199 (domain `localdomain`, DNS 172.16.1.254 + 172.16.0.1); OFICINA
+  172.16.20.20–.250 (DNS 172.16.20.1); VISITANTES 172.16.30.20–.250 (DNS 172.16.30.1, lease 30–60 min); 77 reservas.
+- **Input:** SSH só LAN (e VPN, a corrigir: no novo só LAN + WireGuard admin); DNS/DHCP nas redes internas; portal e
+  painel 80/443 na LAN/VLAN 20; log limitado de drop na WAN.
+- **fail2ban:** jails `sshd` (5 tentativas, 1 h) e `openvpn-auth-ad`.
+- **QoS:** só `fq_codel` em todas as interfaces.
+- **IPv6:** só na WAN do modem (SLAAC); LAN sem IPv6 e sem forwarding v6. Manter assim salvo decisão do dono.
+- **Relatórios:** `relatorio-acessos.py` a cada 15 min + diário (cron), a partir do log de consultas do unbound.
+- **Blocklist de malware:** o script `atualiza-blocklist-inframais.sh` **não está agendado** — a lista é de
+  27/10/2026. No novo: agendar atualização diária de verdade.
+- **Monitoração FARMTECH:** serviços `farmtech-conns`/`farmtech-dns` (MOOOTECH) capturam conexões e DNS da máquina
+  172.16.0.219. **Perguntar ao dono** se continua (dados em `/var/log/farmtech`, no pacote complementar).
+- NTP: systemd-timesyncd.
 
 Não migrar: DNAT de e-mail para a matriz (removido, CHG-013), regras `129.121.42.254` (servidor de e-mail cPanel que
 está sendo desligado — e-mail vai para o M365), DNAT 129.121.42.254→matriz, Tailscale, VPS relay (157.254.54.10),
@@ -81,6 +107,11 @@ está sendo desligado — e-mail vai para o M365), DNAT 129.121.42.254→matriz,
 
 Pacote gerado no firewall antigo: `/root/fw-referencia-20261217T172030.tar.gz` (sem senha; contém chaves antigas —
 **copiar para mídia externa ANTES de formatar** e guardar com o dono). Dentro: `config.tar.gz` (etc/var) + `estado/`.
+
+Pacote complementar: `/root/fw-dados-complementar-20261217T183830.tar.gz` — auditoria e índice do painel antigo
+(`/var/lib/mooo-painel`), relatórios (`/var/lib/mooo-acessos`), **logs de DNS por IP** (`consultas.log*`, ~30 dias),
+capturas FARMTECH, fail2ban, sudo-io do `suporte`, e a pasta `forense/` (journal completo das VPNs, sessões por
+usuário, histórico João/Felipe, DNS da sessão do João 16→17/12, journal SSH/sudo). Também guardar fora.
 
 Migrar: reservas DHCP (`/etc/dhcp/dhcpd.conf.emerg-wifi`), listas manuais de bloqueio/liberação
 (`/etc/unbound/inframais-*-manual.txt`), exceções de DNS (`excecoes-por-origem.conf` / `dns_active.json`), aceites do
