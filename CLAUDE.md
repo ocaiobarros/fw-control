@@ -1,5 +1,9 @@
 # FIREWALL CONTROL — regras do repositório
 
+> **17/12/2026 — RECONSTRUÇÃO:** o firewall vai ser formatado e reinstalado em Debian 13. Se você está numa máquina
+> nova, o prompt vigente é **docs/prompts/REBUILD-DEBIAN13.md** (leia primeiro). O contrato P0 abaixo vale para o
+> firewall ANTIGO em produção; no novo, as regras de trabalho estão na seção 9 do prompt de reconstrução.
+
 **READ docs/STATUS.md FIRST.** Prompt vigente: Prompt Mestre v4 (substitui os anteriores).
 
 ## P0 — contrato de não-toque da produção
